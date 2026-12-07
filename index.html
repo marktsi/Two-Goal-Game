@@ -1,0 +1,1425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Two Goal Game</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;900&family=Barlow:wght@400;500;600&display=swap');
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: #0a0a0a; font-family: 'Barlow', sans-serif;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    min-height: 100vh; padding: 20px; color: #fff;
+  }
+
+  .header { text-align: center; margin-bottom: 10px; }
+  .header h1 {
+    font-family: 'Barlow Condensed', sans-serif; font-weight: 900; font-size: 22px;
+    letter-spacing: 2px; text-transform: uppercase; color: #C61D23;
+  }
+
+  .phase-label {
+    font-family: 'Barlow Condensed', sans-serif; font-size: 15px; font-weight: 700;
+    letter-spacing: 2px; text-transform: uppercase; color: #fff; background: #C61D23;
+    padding: 4px 16px; margin-bottom: 12px; min-width: 290px; text-align: center;
+  }
+
+  .scene { position: relative; width: 360px; height: 400px; overflow: hidden; }
+  .scene svg { position: absolute; inset: 0; display: block; }
+
+  /* Pass counter — 8 pips, split passes gold, all green when the target is reached */
+  .score-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-family: 'Barlow Condensed', sans-serif; }
+  .score-lbl { font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: #555; transition: color 0.3s; }
+  .pips { display: flex; gap: 3px; }
+  .pip { width: 20px; height: 20px; border-radius: 3px; border: 1px solid #222; background: #111;
+         transition: background 0.35s, border-color 0.35s; display: flex; align-items: center; justify-content: center;
+         font-size: 9px; font-weight: 700; font-family: 'Barlow Condensed', sans-serif; color: #333; }
+  .pip.on    { background: #C61D23; border-color: #C61D23; color: #fff; }
+  .pip.split { background: #f0a500; border-color: #f0a500; color: #fff; }
+  .pip.win   { background: #22b56e; border-color: #22b56e; color: #fff; }
+
+  /* Pass / beat badge, bottom-left */
+  .badge {
+    position: absolute; left: 10px; bottom: 10px; z-index: 30; padding: 3px 9px;
+    font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 13px;
+    letter-spacing: 1.5px; text-transform: uppercase; color: #fff;
+    background: rgba(10,10,10,0.8); pointer-events: none;
+  }
+
+  /* Two grids: the one in play is lit, the waiting one dimmed (as on the 2D board) */
+  .gfill { transition: opacity 0.5s; }
+  .gline { transition: stroke 0.4s, opacity 0.5s; }
+  .gdim  { opacity: 0.35; }
+  .glbl {
+    font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 10px; letter-spacing: 1px;
+    text-transform: uppercase; text-anchor: middle; fill: #383838; transition: fill 0.4s;
+  }
+  .glbl.active { fill: #9a9a9a; }
+  .gline.win { stroke: #22b56e; }
+  .gline.int { stroke: #C61D23; }
+  .gline.split { stroke: #f0a500; }
+  /* TARGET! / INTERCEPT! / 1 v 1 call-outs */
+  .ftxt { font-family: 'Barlow Condensed', sans-serif; font-weight: 800; font-size: 22px; letter-spacing: 2px;
+          text-anchor: middle; paint-order: stroke; stroke: rgba(0,0,0,0.55); stroke-width: 4px; opacity: 0; transition: opacity 0.35s; pointer-events: none; }
+  .ftxt.small { font-size: 17px; }
+  .ftxt.show { opacity: 1; }
+  @keyframes cutIn { from { opacity: .08; } to { opacity: 1; } }
+  #svg.cut { animation: cutIn .6s ease-out; }
+  /* Session note on the open grass above the grids */
+  .note {
+    position: absolute; left: 16px; right: 16px; top: 10px; text-align: center; pointer-events: none;
+    font-family: 'Barlow Condensed', sans-serif; font-size: 10.5px; line-height: 1.5; letter-spacing: .7px;
+    text-transform: uppercase; color: #aecaae;
+  }
+  /* Pass trail on the grass: latest pass bright, earlier passes faded */
+  #trail g { transition: opacity 0.4s; }
+  /* Side letters above the attackers' heads */
+  #tags text {
+    font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 11px; letter-spacing: 1px;
+    text-anchor: middle; fill: rgba(255,255,255,0.8); paint-order: stroke; stroke: rgba(0,0,0,0.6); stroke-width: 3px;
+  }
+
+  /* Legend */
+  .legend { display: flex; gap: 14px; margin-top: 10px; justify-content: center; flex-wrap: wrap; }
+  .legend-item {
+    display: flex; align-items: center; gap: 5px; font-size: 11px; color: #bbb;
+    font-family: 'Barlow Condensed', sans-serif; letter-spacing: 1px; text-transform: uppercase;
+  }
+  .legend-dot { width: 12px; height: 12px; border-radius: 50%; }
+  .legend-dot.red  { background: #C61D23; }
+  .legend-dot.blue { background: #1a6eb5; }
+  .legend-dot.gk { background: #d9b100; border-radius: 2px; }
+  .legend-dot.coach { background: #8d939c; }
+  .legend-cone { width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 9px solid #f5d90a; }
+  .legend-dot.green { background: #ff8c1a; }
+  .legend-lane { width: 16px; height: 0; border-top: 2px dashed #f0a500; }
+  .rcard { position: absolute; left: 40px; right: 40px; top: 120px; z-index: 40; padding: 14px 16px; text-align: center;
+           background: rgba(10,10,10,0.88); border-top: 3px solid #C61D23; opacity: 0; transition: opacity 0.4s; pointer-events: none; }
+  .rcard.show { opacity: 1; }
+  .rc-k { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 12px; letter-spacing: 2px; text-transform: uppercase; color: #C61D23; }
+  .rc-big { font-family: 'Barlow Condensed', sans-serif; font-weight: 800; font-size: 22px; letter-spacing: 1px; text-transform: uppercase; color: #fff; margin: 4px 0 6px; }
+  .rc-sub { font-size: 11px; line-height: 1.5; color: #bbb; }
+  .legend-dot.coach { background: #8d939c; }
+  #splitTint { opacity: 0; transition: opacity 0.28s; }
+  #splitTint.show { opacity: 1; }
+  .legend-dot.gold { background: #f0a500; border-radius: 2px; }
+
+  .step-indicators { display: flex; gap: 5px; margin-top: 10px; }
+  .step-dot { width: 7px; height: 7px; border-radius: 50%; background: #333; transition: background 0.3s; }
+  .step-dot.active { background: #C61D23; }
+  .step-dot.done   { background: #555; }
+
+  .desc {
+    font-size: 11px; color: #777; text-align: center; max-width: 330px;
+    margin-top: 6px; line-height: 1.5; min-height: 32px;
+  }
+
+  .controls { display: flex; gap: 8px; margin-top: 12px; align-items: center; }
+  .btn {
+    font-family: 'Barlow Condensed', sans-serif; font-size: 13px; font-weight: 700;
+    letter-spacing: 1.5px; text-transform: uppercase; padding: 8px 18px;
+    border: none; cursor: pointer; transition: all 0.2s;
+  }
+  .btn-primary            { background: #C61D23; color: #fff; }
+  .btn-primary:hover      { background: #e02228; }
+  .btn-secondary          { background: transparent; color: #888; border: 1px solid #333; }
+  .btn-secondary:hover    { border-color: #666; color: #ccc; }
+
+  /* TSI Logo */
+  .tsi-logo-wrap{display:flex;justify-content:center;padding:0 0 12px;width:100%;}
+  .tsi-logo{height:38px;width:auto;display:block;}
+</style>
+</head>
+<body>
+<div class="tsi-logo-wrap"><img class="tsi-logo" alt="TSI" src="data:image/jpeg;base64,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"></div>
+
+<div class="header">
+  <h1>Two Goal Game</h1>
+</div>
+
+<div class="phase-label">Attacking &amp; Defending Principles</div>
+
+<div class="score-row">
+  <div class="score-lbl" id="scoreLbl"></div>
+</div>
+
+<div class="scene">
+  <svg id="svg" width="360" height="400" viewBox="0 0 360 400">
+    <rect x="0" y="0" width="360" height="400" fill="#14481a"/>
+    <path id="stripes" fill="rgba(255,255,255,0.03)"/>
+    <path id="boxOn" fill="#1d631f"/>
+    <path id="boxOff" fill="#1a5c1a"/>
+    <path id="ezOn" fill="rgba(255,255,255,0.07)"/>
+    <path id="ezOff" fill="rgba(255,255,255,0.035)"/>
+    <path id="marksOff" fill="none" stroke="rgba(255,255,255,0.3)" stroke-width="1.2" stroke-linejoin="round"/>
+    <path id="ezlinesOff" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1.1" stroke-dasharray="6 4"/>
+    <path id="marksOn" fill="none" stroke="rgba(255,255,255,0.75)" stroke-width="1.4" stroke-linejoin="round"/>
+    <path id="ezlinesOn" fill="none" stroke="rgba(255,255,255,0.7)" stroke-width="1.4" stroke-dasharray="6 4"/>
+    <g id="shadows"></g>
+    <g id="pool" stroke-linecap="round" stroke-linejoin="round"></g>
+    <g id="tags"></g>
+    <text id="ftGoal" class="ftxt" fill="#ffffff">GOAL!</text>
+  </svg>
+  <div class="badge" id="badge"></div>
+</div>
+
+<div class="legend">
+  <div class="legend-item"><div class="legend-dot blue"></div>Blue — Attacking</div>
+  <div class="legend-item"><div class="legend-dot red"></div>Red — Defending (attacks on turnover)</div>
+  <div class="legend-item"><div class="legend-dot coach"></div>Grey — coach with the balls</div>
+  <div class="legend-item"><div class="legend-cone"></div>Yellow cones — 1 v 1 area</div>
+</div>
+
+<div class="step-indicators" id="stepDots"></div>
+<div class="desc" id="desc"></div>
+
+<div class="controls">
+  <button class="btn btn-secondary" id="prevBtn" onclick="changePhase(-1)">← Back</button>
+  <button class="btn btn-primary"   id="playBtn" onclick="toggleAuto()">▶ Auto</button>
+  <button class="btn btn-secondary" id="nextBtn" onclick="changePhase(1)">Next →</button>
+</div>
+
+<script>
+/*@@ENGINE*/
+// ╔══════════════════════════════════════════════════════════════════╗
+// ║  TSI 3D ENGINE — shared by every 3D game animation               ║
+// ║  Master copy: tools/engine-3d.js. Do not edit inside an output   ║
+// ║  file — edit here, then run tools/splice-engine.jxa.             ║
+// ╚══════════════════════════════════════════════════════════════════╝
+// The drill script (after this block) must define:
+//   cam    = lookCam({...})                       the camera
+//   W(p)   board px [x,y] → world [x, z] metres
+//   PH     phases: { pl:[[x,y]…], passer, … }      passer = index of the player on the ball
+//   DRILL  { teams:['red',…], roles:['att'|'def'|'gk',…],
+//            oneTouch:bool  (short non-split passes played first time),
+//            flow:bool      (Auto: next pass starts straight off the touch, runs carry on),
+//            centre:idx=>[x,z] (optional; the grid the ball is in, default [0,0]) }
+// World: x right, y up, z away from the camera (metres). Ground is y = 0.
+const PI = Math.PI, TAU = PI*2, SVGNS = 'http://www.w3.org/2000/svg';
+const add3  = (a,b)=>[a[0]+b[0], a[1]+b[1], a[2]+b[2]];
+const sc3   = (a,s)=>[a[0]*s, a[1]*s, a[2]*s];
+const lerp3 = (a,b,t)=>[a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t];
+const sstep = (a,b,x)=>{ const k=Math.min(1, Math.max(0, (x-a)/(b-a))); return k*k*(3-2*k); };
+const mix   = (a,b,t)=>a+(b-a)*t;
+const clamp = (v,a,b)=>Math.max(a, Math.min(b, v));
+const wrap  = a=>Math.atan2(Math.sin(a), Math.cos(a));
+const ease  = k=>k*k*(3-2*k);
+const frac  = x=>x-Math.floor(x);
+const mixQ  = (a,b,k)=>a.map((v,i)=>mix(v, b[i], k));
+const unit  = v=>{ const n=Math.hypot(v[0],v[1])||1; return [v[0]/n, v[1]/n]; };
+const dist  = (a,b)=>Math.hypot(a[0]-b[0], a[1]-b[1]);
+const lerp2 = (a,b,k)=>[mix(a[0],b[0],k), mix(a[1],b[1],k)];
+
+// ── Camera: turned by `yaw` (0 = looking along +z), tilted down by `pitch` ──
+function toCam(cam, P){
+  const dx=P[0]-cam.pos[0], ry=P[1]-cam.pos[1], dz=P[2]-cam.pos[2];
+  const cy=Math.cos(cam.yaw), sy=Math.sin(cam.yaw), cp=Math.cos(cam.pitch), sp=Math.sin(cam.pitch);
+  const rx=dx*cy - dz*sy, rz=dx*sy + dz*cy;
+  return [ rx, ry*cp + rz*sp, -ry*sp + rz*cp ];
+}
+const toScreen = (cam, c)=>[ cam.cx + cam.f*c[0]/c[2], cam.cy - cam.f*c[1]/c[2], c[2] ];
+const project  = (cam, P)=>toScreen(cam, toCam(cam, P));
+function lookCam(O){
+  const d=[O.look[0]-O.pos[0], O.look[1]-O.pos[1], O.look[2]-O.pos[2]];
+  return { pos:O.pos, yaw:Math.atan2(d[0],d[2]), pitch:Math.atan2(-d[1], Math.hypot(d[0],d[2])), f:O.f, cx:O.cx||180, cy:O.cy };
+}
+
+// ── Figure rig — body frame: x = figure's right, y = up, z = forward ──
+const B = { LT:.44, LS:.44, ANK:.07, HIP:.1, TOR:.5, SHW:.19, LU:.28, LF:.26, NECK:.17, FOOT:.17 };
+const TEAM = { red:'#C61D23', blue:'#1a6eb5', orange:'#b86d00', green:'#2e8b3e', yellow:'#d9b100', white:'#e8e8e8' };
+const SKIN='#cfd3d6', SHORTS='#141414', BOOT='#0d0d0d', HAIR='#2b2018';
+// Pose = flat array: lift, lean, roll, legL[a,b,g], legR[a,b,g], armL[a,b,e], armR[a,b,e], toe[L,R], anchor, neck
+const Q = (lift,lean,roll,l0,l1,a0,a1,toe,anchor,neck)=>
+  [lift,lean,roll,...l0,...l1,...a0,...a1, ...(Array.isArray(toe) ? toe : [toe||0, toe||0]), anchor||0, neck||0];
+
+function legIK(z, y){
+  const L=B.LT, r=Math.min(Math.hypot(z,y), 2*L-1e-4), al=Math.acos(r/(2*L));
+  return [Math.atan2(z,y)+al, 2*al];
+}
+
+// Forward kinematics → joint positions in the body frame (lowest foot sits on the ground)
+function fk(q){
+  const lift=q[0], lean=q[1], roll=q[2];
+  const leg = i=>({ a:q[3+i*3], b:q[4+i*3], g:q[5+i*3] });
+  const arm = i=>({ a:q[9+i*3], b:q[10+i*3], e:q[11+i*3] });
+  const drop = L=>(B.LT*Math.cos(L.a) + B.LS*Math.cos(L.a-L.b))*Math.cos(L.g);
+  const tp = i=>q[15+i]||0, ankH = i=>Math.max(B.ANK, .03+Math.sin(tp(i))*B.FOOT);
+  const py = Math.max(drop(leg(0))+ankH(0), drop(leg(1))+ankH(1)) + lift;
+  const J = { pelvis:[0,py,0] };
+  [0,1].forEach(i=>{
+    const s=i?1:-1, L=leg(i), cg=Math.cos(L.g), sg=Math.sin(L.g), sp=L.a-L.b;
+    const hip  = [s*B.HIP, py, 0];
+    const knee = add3(hip,  [s*sg*B.LT, -Math.cos(L.a)*cg*B.LT, Math.sin(L.a)*cg*B.LT]);
+    const ank  = add3(knee, [s*sg*B.LS, -Math.cos(sp)*cg*B.LS,  Math.sin(sp)*cg*B.LS]);
+    J['hip'+i]=hip; J['knee'+i]=knee; J['ank'+i]=ank; J['toe'+i]=add3(ank, [s*.02, -.03-Math.sin(tp(i))*B.FOOT, Math.cos(tp(i))*B.FOOT]);
+  });
+  let up = [Math.sin(roll), Math.cos(lean)*Math.cos(roll), Math.sin(lean)];
+  up = sc3(up, 1/Math.hypot(...up));
+  const side = [Math.cos(roll), -Math.sin(roll), 0];
+  J.base = add3(J.pelvis, sc3(up,.12));
+  J.neck = add3(J.pelvis, sc3(up,B.TOR));
+  const nf=q[18]||0, fwd=[0, -Math.sin(lean), Math.cos(lean)];
+  J.head = add3(J.neck, sc3(add3(sc3(up, Math.cos(nf)), sc3(fwd, Math.sin(nf))), B.NECK));
+  [0,1].forEach(i=>{
+    const s=i?1:-1, A=arm(i), cb=Math.cos(A.b), sb=Math.sin(A.b), fp=A.a+A.e;
+    const sh = add3(add3(J.neck, sc3(up,-.06)), sc3(side, s*B.SHW));
+    const el = add3(sh, [s*sb*B.LU, -Math.cos(A.a)*cb*B.LU, Math.sin(A.a)*cb*B.LU]);
+    J['sh'+i]=sh; J['el'+i]=el; J['hand'+i]=add3(el, [s*sb*.5*B.LF, -Math.cos(fp)*cb*B.LF, Math.sin(fp)*cb*B.LF]);
+  });
+  return J;
+}
+function worldOf(f, b){
+  const s=Math.sin(f.yaw), c=Math.cos(f.yaw);
+  return [f.x + c*b[0] + s*b[2], b[1], f.z - s*b[0] + c*b[2]];
+}
+// World ground point → body frame of someone standing at p turned by yaw: [x, z]
+function bodyOf(p, yaw, w){
+  const s=Math.sin(yaw), c=Math.cos(yaw), dx=w[0]-p[0], dz=w[1]-p[1];
+  return [c*dx - s*dz, s*dx + c*dz];
+}
+
+// Smooth curve through keyed values (Hermite; flat at holds and turning points, so planted feet don't drift).
+// keys: [time, v1, v2, …]
+function spline(keys, u){
+  const n=keys.length;
+  if(u<=keys[0][0]) return keys[0].slice(1);
+  if(u>=keys[n-1][0]) return keys[n-1].slice(1);
+  let i=0; while(u>keys[i+1][0]) i++;
+  const k0=keys[i], k1=keys[i+1], d=k1[0]-k0[0], s=(u-k0[0])/d;
+  const tan=(j,c)=>{
+    if(j===0 || j===n-1) return 0;
+    const a=keys[j-1][c], v=keys[j][c], b=keys[j+1][c];
+    return (v-a)*(b-v)<=0 ? 0 : (b-a)/(keys[j+1][0]-keys[j-1][0]);
+  };
+  const h00=2*s*s*s-3*s*s+1, h10=s*s*s-2*s*s+s, h01=-2*s*s*s+3*s*s, h11=s*s*s-s*s;
+  const out=[];
+  for(let c=1;c<k0.length;c++) out.push(h00*k0[c] + h10*d*tan(i,c) + h01*k1[c] + h11*d*tan(i+1,c));
+  return out;
+}
+
+// ── Legs from foot targets: feet = [[x, h, z] left, [x, h, z] right] in the body frame,
+//    h = how far the ankle is lifted off the ground. Hips held at height H. ──
+const LEGR = B.LT+B.LS;
+function legsQ(q, H, feet){
+  let lo=9;
+  feet.forEach((ft,i)=>{
+    const s=i?1:-1, h=Math.max(0, ft[1]), xo=s*ft[0]-B.HIP, yd=H-B.ANK-h;
+    const g=Math.asin(clamp(xo/LEGR, -.35, .6)), cg=Math.cos(g);
+    const [a,b]=legIK(ft[2]/cg, yd/cg);
+    q[3+i*3]=a; q[4+i*3]=b; q[5+i*3]=g;
+    q[15+i]=Math.min(.8, 4*h);          // toes point down as the foot comes off the ground
+    lo=Math.min(lo, h);
+  });
+  q[0]=lo;                               // both feet off the ground (running): the hips stay up
+  return q;
+}
+
+// ── Natural gait ─────────────────────────────────────────────────────
+// Each foot is on the ground for a fraction D of the stride and travels back under the body at the
+// body's own speed, so planted feet never slide; then it swings through on a low arc. The same cycle
+// covers running, backpedalling, side-shuffling and every diagonal in between, relative to where the
+// player faces. Hips dip at mid-stance and sway over the standing leg, arms counter-swing to the legs
+// running forwards and sit out wide shuffling. Stopped, it settles into the ready stance with a
+// small, per-player weight shift so nobody stands frozen or moves in unison.
+const STY = {
+  att: { H:.9,  W:.11, lean:.14, arm:[.2,.22,.65] },    // on the ball side: tall, light on the feet
+  def: { H:.85, W:.15, lean:.26, arm:[.35,.45,.95] },   // defenders: lower, arms out, ready to press
+  gk:  { H:.84, W:.17, lean:.24, arm:[.45,.55,1.0] }    // keepers: set position, hands ready
+};
+const styOf = f=>STY[f.role] || STY.att;
+function gaitQ(f, lx, lz, sp, dt, t){
+  const st=styOf(f), mov=sstep(.08,.6,sp), run=sstep(.8,3.5,sp);
+  const fc=(1.7+.3*Math.min(sp,4))*f.cad;           // strides per second (quick, short steps)
+  f.gait += fc*dt*mov;
+  const D=mix(.62,.4,run), zf=Math.min(mix(.3,.46,sstep(4,6.5,sp)), sp/fc*D/2);   // longer strides when sprinting
+  const lat=Math.abs(lx)*mov, fwd=Math.max(0,lz)*mov, back=Math.max(0,-lz)*mov;
+  const hmax=(.05+.1*run)*mov, on=[];
+  const feet=[0,1].map(i=>{
+    const s=i?1:-1, p=frac(f.gait+(i?.5:0));
+    let o, h=0;
+    if(p<D) o=zf*(1-2*p/D);                                   // on the ground, moving back under the body
+    else {                                                    // swing through: leaves and lands at ground speed (no jerk)
+      const u=(p-D)/(1-D), m=-2*zf/D*(1-D), u2=u*u, u3=u2*u;
+      o=(2*u3-3*u2+1)*-zf + (u3-2*u2+u)*m + (-2*u3+3*u2)*zf + (u3-u2)*m;
+      h=hmax*Math.sin(PI*Math.pow(u,.75));
+    }
+    on.push(zf>.01 ? o/zf : 0);
+    return [s*mix(st.W, .2, lat) + lx*o, h, .02 + lz*o];
+  });
+  const mid=frac(f.gait)-D/2, rest=1-mov;
+  const bob=.022*run*(.5+.5*Math.cos(2*TAU*mid));
+  const H=st.H - .05*lat - .03*fwd*run - bob;
+  const amp=(.55*fwd*run + .15*back*run)*(f.armK==null ? 1 : f.armK);   // f.armK: calmer arms (dribbling)
+  const arm=i=>[ mix(st.arm[0], .3, lat) - amp*on[i], mix(st.arm[1], .55, lat), mix(st.arm[2], 1.3, fwd*run) ];
+  const lean=st.lean + .07*fwd*run - .1*back + .06*lat + .015*Math.sin(t*1.3+f.ph)*rest;
+  const roll=.03*mov*Math.sin(TAU*mid) + .02*Math.sin(t*.9+f.ph)*rest;
+  return legsQ(Q(0, lean, roll, [0,0,0],[0,0,0], arm(0), arm(1), 0, 0, f.neck), H, feet);
+}
+
+// ── Passing: plant the standing foot beside the ball, swing back, strike through, follow through ──
+// Times in seconds from the start of the kick. The ball leaves the foot exactly at STRIKE.
+const BR = .115;
+const K = { STRIKE:.52, END:1.16, KB:[.13, .32] };       // KB: ball spot (body frame x, z) for a right-foot pass
+const KICK_R = [[0,.11,0,.02],[.18,.11,0,0],[.38,.15,.24,-.28],[.52,.13,.09,.11],[.7,.1,.2,.52],[1.0,.11,0,.04]];
+const KICK_L = [[0,-.11,0,.02],[.09,-.13,.06,.08],[.18,-.14,0,.15],[.72,-.14,0,.15],[1.08,-.12,.05,.08],[1.16,-.11,0,.02]];
+// foot: 1 = right-foot pass, 0 = left-foot pass (mirror image: ball spot, legs, arms and roll)
+// pin (on-the-move strike): the standing foot's spot in the body frame [x, z], held on the grass
+function kickQ(u, foot, pin){
+  const sw=sstep(.15,.5,u)*(1-sstep(.75,1.05,u));          // through the swing
+  const lean=.16+.1*Math.sin(PI*clamp((u-.3)/.5,0,1));      // body over the ball as it's struck
+  const neck=u<.62 ? .5 : mix(.5,.2,sstep(.62,.9,u));       // eyes on the ball, then up to follow it
+  const m=foot===0 ? -1 : 1, aOpp=[.3+.2*sw,.3+.45*sw,.6], aKick=[.2-.4*sw,.25+.1*sw,.6];
+  const q=Q(0, lean, -.04*sw*m, [0,0,0],[0,0,0], m>0 ? aOpp : aKick, m>0 ? aKick : aOpp, 0, 0, neck);
+  let L=spline(KICK_L,u); const R=spline(KICK_R,u);
+  if(pin){ const wp=sstep(.1,.2,u)*(1-sstep(.7,.95,u)), tg=[m*clamp(pin[0],-.4,.4), 0, clamp(pin[1],-.5,.55)]; L=L.map((v,j)=>mix(v, tg[j], wp)); }
+  return legsQ(q, .86, m>0 ? [L, R] : [[-R[0],R[1],R[2]], [-L[0],L[1],L[2]]]);
+}
+// ── Keeper's save attempt (DRILL.gk): drops, lunges with the near leg towards the shot, body tilting,
+//    arms reaching — then comes back up. u = seconds from the strike, s = +1 diving to the body's right.
+// The body stretches long (arms beyond the head) and the whole figure tips over sideways about the
+// near foot (DIVE_ROLL, applied when drawing), so it goes out flat towards the ball, lands, then gets up.
+const DIVE = { load:.1, out:.2, flat:.45, up:1.35, stand:2.0 };
+function diveQ(u, s){
+  const D=DIVE, crouch=sstep(0,D.load,u)*(1-sstep(D.load,D.out,u)), e=sstep(D.load,D.out+.1,u)*(1-sstep(D.up,D.stand,u));
+  const lead=[s*mix(.17,.3,e), 0, .02], trail=[-s*mix(.17,.05,e), mix(0,.12,e), .02];
+  const reach=[mix(.45,2.95,e), mix(.55,.2,e), mix(1.0,.08,e)];        // arms stretched beyond the head
+  const q=Q(0, mix(.24+.15*crouch,.0,e), 0, [0,0,0],[0,0,0], reach, reach, 0, 0, mix(.3,.1,e));
+  return legsQ(q, mix(.84-.12*crouch, .92, e), s>0 ? [trail, lead] : [lead, trail]);
+}
+const diveRoll = u=>sstep(DIVE.out-.06, DIVE.flat, u)*(1-sstep(DIVE.up, DIVE.stand, u))*1.42;   // 0 → ~80° → 0
+// Joints for drawing: the skeleton, tipped over sideways about the near ankle while diving (f.dive)
+function fkF(f){
+  const J=fk(f.q), dv=f.dive; if(!dv || dv.a<1e-3) return J;
+  const pv=J['ank'+(dv.s>0 ? 1 : 0)], c=Math.cos(dv.a), sn=Math.sin(dv.a)*dv.s, out={};
+  for(const k in J){ const p=J[k], x=p[0]-pv[0], y=p[1]-pv[1];
+    out[k]=[pv[0] + x*c + y*sn, Math.max(.04, pv[1] - x*sn + y*c), p[2]]; }
+  return out;
+}
+// ── Receiving: body already open, the back foot (away from the passer) goes out to meet the ball
+//    and cushions it back to rest in front of the body. v = seconds from the ball's arrival. ──
+const CUSH = .3;
+function recvQ(P, v){
+  const i=P.foot, s=i?1:-1, W0=STY.att.W;
+  const ft=spline([[-.5, s*W0,0,.02],[-.1,...P.m2B],[0,...P.mB],[CUSH,...P.rB],[.62, s*W0,0,.02]], v);
+  const other=[-s*W0, 0, .02];
+  const neck=v<.45 ? .52 : mix(.52,.25,sstep(.45,.7,v));
+  const q=Q(0, .2, -s*.03, [0,0,0],[0,0,0], [.3,.4,.7],[.3,.4,.7], 0, 0, neck);
+  return legsQ(q, .87, i ? [other, ft] : [ft, other]);
+}
+
+// ╔══════════════════════════════════════════════════════════════════╗
+// ║  PASS PLANNER                                                    ║
+// ╚══════════════════════════════════════════════════════════════════╝
+const centreOf = idx=>(DRILL.centre ? DRILL.centre(idx) : [0,0]);
+const isDef = i=>DRILL.roles[i]==='def';
+
+// ── Where the ball sits once it's been received: already set for the NEXT pass. ──
+// The receiver's body is opened towards the next target and the first touch puts the ball on the
+// kicking spot (right or left foot, whichever needs the least turning), so the pass follows straight
+// from the touch — no steps round the ball. The body only turns back towards the passer as far as
+// needed to watch the ball in (VIS); that small angle is a pivot on the standing foot at the pass.
+// Held teaching beats on the same pass keep the same spot.
+// ot = the next pass is played first time (DRILL.oneTouch; short, not a split, no pivot needed).
+const REST = .45, OFF = .3, VIS = 1.3, OT_MAX = 7.5;
+const restMemo = {};
+// ph.replay: the same pass again (e.g. a teaching contrast) — it starts from the board before the previous phase
+const pv = idx=>PH[idx] && PH[idx].replay ? idx-2 : idx-1;
+function restSpot(idx){
+  if(restMemo[idx]) return restMemo[idx];
+  const ph=PH[idx], h=ph.passer, me=W(ph.pl[h]);
+  let j=idx; while(j>0 && PH[j-1].passer===h && !PH[j].replay) j--;          // the phase whose pass brought the ball here
+  let k=idx+1; while(PH[k] && PH[k].passer===h && !(DRILL.setUp && PH[k].shot)) k++;   // DRILL.setUp: a shot counts as the next ball         // the phase of the next pass
+  const inc = j>0 && !PH[j].restart ? (Array.isArray(PH[j].onMove) ? W(PH[j].onMove) : restSpot(pv(j)).p) : null, angTo=w=>Math.atan2(w[0]-me[0], w[1]-me[1]);
+  // ph.closed: received with the body closed — square to the passer, facing back the way the ball came
+  if(ph.closed && inc && j===idx){ const u=unit([inc[0]-me[0], inc[1]-me[1]]), y=angTo(inc);
+    return restMemo[idx] = { p:[me[0]+u[0]*REST, me[1]+u[1]*REST], at:me, yawH:y, yawK:y, foot:1, ot:false }; }
+  const C=centreOf(idx), nx=PH[k];
+  if(!nx || nx.restart){                                     // no pass to come: rest it in front, open to the grid
+    let u=unit([C[0]-me[0], C[1]-me[1]]);
+    if(inc){ const toP=unit([inc[0]-me[0], inc[1]-me[1]]); u=unit([u[0]+toP[0], u[1]+toP[1]]); }
+    return restMemo[idx] = { p:[me[0]+u[0]*REST, me[1]+u[1]*REST], at:me, yawH:Math.atan2(u[0],u[1]), yawK:null, foot:1, ot:false };
+  }
+  const tgt = nx.shot && nx.passer===h ? W(nx.shot) : W(nx.pl[nx.passer]), pass=angTo(tgt), inY = inc ? angTo(inc) : null;
+  // right foot: body a little right of the line (inside of the foot plays it across); left: mirror
+  const o=[1,0].map(foot=>{
+    const yawK=pass+(foot ? OFF : -OFF), off=Math.abs(wrap((inY==null ? angTo(C) : inY)-yawK));
+    return { foot, yawK, turn: inY==null ? 0 : Math.max(0, off-VIS), off };
+  }).sort((a,b)=>(a.turn-b.turn) || (a.off-b.off))[0];
+  // nx.firstTime: struck first time whatever the angle (e.g. a finish); DRILL.setUp + ph.dribble: the last
+  // touch of the dribble sets the ball for the next pass, so the body is already open to it
+  const ft = !!nx.firstTime && !!inc && j===idx && k===idx+1;
+  // ph.open: finishes the receive chest-on to the field (facing the centre) — a teaching contrast to ph.closed
+  const yawH = ph.open ? angTo(C) : o.turn>0 && !ft && !(DRILL.setUp && ph.dribble) ? o.yawK + Math.sign(wrap(inY-o.yawK))*o.turn : o.yawK;
+  const kb=[o.foot ? K.KB[0] : -K.KB[0], K.KB[1]], s=Math.sin(o.yawK), c=Math.cos(o.yawK);
+  // DRILL.otWaitRuns: first time only if the next receiver can finish their run before the ball gets there
+  const r2=nx.passer, run2=dist(W(PH[pv(idx)] ? PH[pv(idx)].pl[r2] : ph.pl[r2]), W(ph.pl[r2])) + dist(W(ph.pl[r2]), tgt);
+  const bt=d=>Math.max(.5, d/ballSpeed(d)), avail = inc ? bt(dist(inc,me)) + OT_K + bt(dist(me,tgt)) - .35 : 0;
+  const ot = ft || !!DRILL.oneTouch && !!inc && j===idx && k===idx+1 && o.turn===0 && !nx.splitP && dist(me,tgt)<=OT_MAX && (!DRILL.otWaitRuns || run2<.02 || moveDur(run2, DRILL.roles[r2], paceOf(ph, r2))<=avail);
+  return restMemo[idx] = { p:[me[0]+c*kb[0]+s*kb[1], me[1]-s*kb[0]+c*kb[1]], at:me, yawH, yawK:o.yawK, foot:o.foot, ot };
+}
+
+// ── One pass, timed from the start of the phase ──
+// The passer is already stood at the ball: a quick pivot onto the kicking line if needed (tSet),
+// kick (ball leaves at tKick), the ball rolls to the receiver (tArr) and the first touch sets it (tRest).
+// A first-time pass skips the pivot: the strike lands as the ball arrives.
+const OT_K = .12 + K.STRIKE;
+// noWait: the receiver-is-set check is done by planPhase instead (a flowing drill knows where runs end)
+// ov (a pass on the move): { A, B, yawK, foot, tSet } — the strike spot and timing worked out from the run
+function planPass(idx, noWait, ov){
+  const prev=PH[pv(idx)], ph=PH[idx], p=prev.passer, r=ph.passer;
+  const S0=restSpot(pv(idx)), R=restSpot(idx);
+  const A = ov ? ov.A : S0.p, rest=R.p, dirIn=unit([rest[0]-A[0], rest[1]-A[1]]);
+  const meet = R.ot ? rest : [rest[0]-dirIn[0]*.12, rest[1]-dirIn[1]*.12];
+  const yawK = ov ? ov.yawK : S0.yawK, kickPos = ov ? ov.B : S0.at;
+  let tSet = ov ? ov.tSet : S0.ot ? OT_K-K.STRIKE : DRILL.quick ? .05 + .22*Math.abs(wrap(S0.yawK-S0.yawH)) : .15 + .35*Math.abs(wrap(S0.yawK-S0.yawH));   // DRILL.quick: less time on the ball
+  const rFrom=W(prev.pl[r]), rTo=W(ph.pl[r]), durR=moveDur(dist(rFrom,rTo), DRILL.roles[r]);
+  const ballDur=Math.max(.5, dist(A,meet)/ballSpeed(dist(A,meet)));
+  let tKick=tSet+(ov ? K.STRIKE/ov.ks : K.STRIKE), tArr=tKick+ballDur;
+  if(!noWait && !ov && !S0.ot && !ph.intercept && tArr<durR+.35){ const d=durR+.35-tArr; tSet+=d; tKick+=d; tArr+=d; }   // receiver is set before the ball arrives
+  const yawR=R.yawH;
+  // Receive with the back foot: the one away from the passer
+  const inB=bodyOf(rTo, yawR, A), foot=inB[0]>0 ? 0 : 1, sf=foot?1:-1;
+  const bB=w=>bodyOf(rTo, yawR, w);
+  const mB=bB(meet), rB=bB(rest), m2=bB([meet[0]-dirIn[0]*.08, meet[1]-dirIn[1]*.08]);
+  return { p, r, A, meet, rest, yawK, yawR, kickPos, tSet, tKick, tArr, tRest: R.ot ? tArr : tArr+CUSH, foot,
+           kfoot: ov ? ov.foot : S0.foot, ot:R.ot, inc:null, onMove:!!ov,
+           mB:[mB[0]+sf*.16, .04, mB[1]-.07], rB:[rB[0]+sf*.16, .02, rB[1]-.07], m2B:[m2[0]+sf*.16, .06, m2[1]-.07] };   // inside of the foot against the ball
+}
+// ph.shot = [x, z]: the holder strikes the ball (as it lies) to that point, e.g. into a mini goal — no
+// receiver. A short adjusting step to the ball first, then the same strike as a pass, struck firmly.
+// DRILL.gk: the keeper's index, or several (a goal at each end) — the one nearest the shot goes for it
+// DRILL.gkLate (opt-in): on a long shot the keeper reads it and goes late, landing as the ball arrives
+// (default: the dive starts with the strike)
+const diveT = P=>DRILL.gkLate ? Math.max(P.tKick, P.tArr-.5) : P.tKick;
+function keeperFor(tgt, idx){
+  const g=DRILL.gk; if(g==null) return -1; if(!Array.isArray(g)) return g;
+  let b=-1, bd=1e9; g.forEach(k=>{ const d=dist(W(PH[idx].pl[k]), tgt); if(d<bd){ bd=d; b=k; } }); return b;
+}
+function planShot(idx, ov){
+  const ph=PH[idx], p=ph.passer, tgt=W(ph.shot), S0=restSpot(pv(idx)), set=S0.ot || (DRILL.setUp && PH[pv(idx)].dribble);
+  if(ov){                                                                     // ph.onMove on a shot: struck in stride
+    const tKick=ov.tSet+K.STRIKE/ov.ks, tArr=tKick+Math.max(.25, dist(ov.A,tgt)/12), u=unit([tgt[0]-ov.A[0], tgt[1]-ov.A[1]]);
+    return { p, r:-1, A:ov.A, meet:tgt, rest:[tgt[0]+u[0]*.45, tgt[1]+u[1]*.45], yawK:ov.yawK, yawR:ov.yawK, kickPos:ov.B,
+             tSet:ov.tSet, tKick, tArr, tRest:tArr+CUSH, foot:ov.foot, kfoot:ov.foot, ot:false, inc:null, shot:true, onMove:true,
+             mB:[0,0,0], rB:[0,0,0], m2B:[0,0,0], gk:keeperFor(tgt, idx) };
+  }
+  // set: the ball is already where the strike wants it (a first-time finish, or a dribble's last touch)
+  const A = set ? S0.p : SC.ball.slice(), yaw=Math.atan2(tgt[0]-A[0], tgt[1]-A[1]);
+  const foot = set ? S0.foot : 1, yawK = set ? S0.yawK : yaw+OFF, s=Math.sin(yawK), c=Math.cos(yawK);
+  const kb=[foot ? K.KB[0] : -K.KB[0], K.KB[1]], kickPos = set ? S0.at : [A[0]-(c*kb[0]+s*kb[1]), A[1]-(-s*kb[0]+c*kb[1])];
+  const tSet = S0.ot ? OT_K-K.STRIKE : set ? .15 : .3, tKick=tSet+K.STRIKE, tArr=tKick+Math.max(.25, dist(A,tgt)/12);
+  const u=unit([tgt[0]-A[0], tgt[1]-A[1]]), rest=[tgt[0]+u[0]*.45, tgt[1]+u[1]*.45];
+  return { p, r:-1, A, meet:tgt, rest, yawK, yawR:yaw, kickPos, tSet, tKick, tArr, tRest:tArr+CUSH, foot, kfoot:foot,
+           ot:false, inc:null, shot:true, mB:[0,0,0], rB:[0,0,0], m2B:[0,0,0], gk:keeperFor(tgt, idx) };
+}
+// ph.onMove (a pass phase whose passer carries the ball first): [x, y] board point where it's struck,
+// or a fraction of the run (default .7). The passer runs with the ball from where they are, eases to
+// ~1 m/s for the plant, strikes in stride (a quicker swing, OM_KS) and runs on to ph.pl. The standing
+// foot is pinned to the grass through the strike. Which foot: whichever keeps the body nearest the run.
+const OM_KS = 1.6;
+function onMoveOv(idx, carry){
+  const prev=PH[pv(idx)], ph=PH[idx], h=prev.passer, role=DRILL.roles[h], pc=paceOf(ph, h);
+  // still running from the phase before (Auto moved on mid-run): carry straight on at that speed, no stop
+  const mv = carry ? carry.moves[h] : [], st = carry ? carry.starts[h] : W(prev.pl[h]), c=W(ph.pl[h]);
+  const Kp = Array.isArray(ph.onMove) ? W(ph.onMove) : lerp2(st, c, typeof ph.onMove==='number' ? ph.onMove : .7);
+  const vNow = mv.length ? speedToward(st, mv, Kp) : 0, flyIn = vNow>.5;
+  const a = flyIn || !mv.length ? st : mv[mv.length-1].to;
+  const d1=dist(a,Kp), d2=dist(Kp,c), v0 = flyIn ? Math.min(vNow, 2.4*d1/Math.max(.6, moveDur(d1, role, pc))) : 0;
+  const dur1=Math.max(.6, moveDur(d1, role, pc) - .3*Math.min(1, v0/2)), vs=clamp(.45*d1/dur1, 1.0, 1.4);
+  const dur2 = d2>.05 ? Math.max(.7, moveDur(d2, role, pc)+.2) : .5;
+  const tgt=ph.shot ? W(ph.shot) : restSpot(idx).p, pass=Math.atan2(tgt[0]-Kp[0], tgt[1]-Kp[1]), run=Math.atan2(Kp[0]-a[0], Kp[1]-a[1]);
+  const foot = Math.abs(wrap(pass+OFF-run)) <= Math.abs(wrap(pass-OFF-run)) ? 1 : 0, yawK=pass+(foot ? OFF : -OFF);
+  const s=Math.sin(yawK), co=Math.cos(yawK), toW=b=>[Kp[0]+co*b[0]+s*b[1], Kp[1]-s*b[0]+co*b[1]];
+  const kb=[foot ? K.KB[0] : -K.KB[0], K.KB[1]];
+  return { A:toW(kb), B:Kp, yawK, foot, ks:OM_KS, tSet:dur1-K.STRIKE/OM_KS, plantW:toW([foot ? -.14 : .14, .15]),
+           om:{ K:Kp, c, a, dur1, dur2, vs, v0, flyIn } };
+}
+// a run that starts already moving at v0: a little quicker than from a standstill (kept monotonic)
+const chainDur = (d, i, ph, v0)=>Math.min(2.6*d/v0, Math.max(.6, moveDur(d, DRILL.roles[i], paceOf(ph, i)) - .3*Math.min(1, v0/2)));
+// how fast a player on carried moves is travelling towards w right now (m/s, 0 if away)
+function speedToward(st, mv, w){
+  const p=posAt(st, mv, .03), u=unit([w[0]-st[0], w[1]-st[1]]);
+  return Math.max(0, ((p[0]-st[0])*u[0] + (p[1]-st[1])*u[1])/.03);
+}
+// a dribble cut short by Auto: the ball carries on to the touch it was heading for (prev-phase time d)
+function dribLead(D, d){
+  if(!D) return null;
+  const e=D.T.find(x=>x.t>d); return e ? { t:e.t-d, p:e.p.slice() } : null;
+}
+// the ball along an on-the-move run: a touch every ~1.5 m, the last one sets it on the strike spot A at tK
+function omTouches(i, st, mv, t0, tK, b0, A, lead){
+  const pos=t=>posAt(st, mv, t);
+  const fwd=t=>{ const a=pos(Math.max(t0, t-.06)), b=pos(t+.06), d=dist(a,b); return d>1e-3 ? [(b[0]-a[0])/d, (b[1]-a[1])/d] : null; };
+  // lead: still rolling to the next touch — keep its timing, but the touch is where the player now is
+  const lp = lead && lead.t<tK-.3 ? pos(lead.t) : null, lu = lp && (fwd(lead.t)||[0,1]);
+  // roll (DRILL.rollOn): still rolling and the strike comes before the next touch — it rolls straight on to the strike
+  const roll = !lp && lead && DRILL.rollOn;
+  const T = lp ? [{ t:0, p:b0 }, { t:lead.t, p:[lp[0]+lu[0]*.32, lp[1]+lu[1]*.32] }] : roll ? [{ t:0, p:b0 }] : [{ t:t0, p:b0 }, { t:t0+.18, p:b0 }];
+  const tS = roll ? tK : T[1].t;
+  let acc=0, q=pos(tS), lastU=fwd(tS+.12)||[0,1];
+  for(let t=tS+.02; t<tK-.45; t+=.02){
+    const p=pos(t); acc+=dist(p,q); q=p;
+    if(acc>=1.5){ const u=fwd(t)||lastU; lastU=u; T.push({ t, p:[p[0]+u[0]*.32, p[1]+u[1]*.32] }); acc=0; }
+  }
+  T.push({ t:tK, p:A.slice() });
+  return { i, T, end:A.slice(), yaw:null };
+}
+// inc: a first-time pass started while the previous ball is still rolling in — until the strike the
+// ball carries on along that pass, arriving exactly as it's struck.
+function ballAt(P, tt){
+  if(tt<P.tKick) return P.drib ? dribAt(P.drib, tt) : P.inc ?ballAt(P.inc.P, tt+P.inc.d) : P.A;
+  if(tt<P.tArr){ const x=(tt-P.tKick)/(P.tArr-P.tKick); return lerp2(P.A, P.meet, P.ot ? 1-Math.pow(1-x,1.5) : x*(1.3-.3*x)); }   // slows as it rolls
+  if(tt<P.tRest){ const x=(tt-P.tArr)/CUSH; return lerp2(P.meet, P.rest, 1-(1-x)*(1-x)); }         // cushioned
+  return P.rest;
+}
+
+// ── Movement: steady pace with ~0.7 s to get going and to pull up ──
+const MOVE_V = { att:3.0, def:3.3, gk:2.6 };
+// Runs beyond 9 m open up into a sprint (up to +2.5 m/s); passes beyond 14 m are driven harder.
+// DRILL.pace (default 1) scales everyday movement, e.g. 1.25 for sharp slides along a line.
+const paceOf = (ph, i)=>ph.pace && typeof ph.pace==='object' ? ph.pace[i] : ph.pace;   // ph.pace: a number, or { playerIndex: pace }
+const moveDur = (d, role, pace)=>Math.max(.7, d/Math.min(5.2, (MOVE_V[role]||3.0)*(pace||DRILL.pace||1) + Math.min(2.5, Math.max(0, d-9)*.18)) + .35);   // ≤ 5.2 m/s: the stride keeps up
+const ballSpeed = d=>(8.5 + Math.min(6, Math.max(0, d-14)*.4))*(DRILL.ballK||1);   // DRILL.ballK: a quicker (or slower) ball
+function profile(k, dur){
+  const p=Math.min(.45, .7/dur), v=1/(1-p);
+  return k<p ? v*k*k/(2*p) : k<1-p ? v*(k-p/2) : 1 - v*(1-k)*(1-k)/(2*p);
+}
+const bez2 = (a,c,b,k)=>[(1-k)*(1-k)*a[0]+2*k*(1-k)*c[0]+k*k*b[0], (1-k)*(1-k)*a[1]+2*k*(1-k)*c[1]+k*k*b[1]];
+// ph.via = { playerIndex:[x,y] board px }: the run passes through that point (e.g. outside a corner)
+// arc-length table, so a curved run keeps an even pace along its length
+const bezLut = (a,c,b)=>{ const L=[0]; let q=a; for(let s=1;s<=32;s++){ const r=bez2(a,c,b,s/32); L.push(L[s-1]+dist(q,r)); q=r; } return L; };
+const bezAt = (m,k)=>{ const L=m.lut||(m.lut=bezLut(m.from,m.c,m.to)), want=k*L[32];
+  let s=1; while(s<32 && L[s]<want) s++;
+  const t=(s-1+(L[s]>L[s-1] ? (want-L[s-1])/(L[s]-L[s-1]) : 0))/32; return bez2(m.from,m.c,m.to,clamp(t,0,1)); };
+const curve = (a, b, vb)=>{ if(!vb) return null; const v=W(vb), c=[2*v[0]-(a[0]+b[0])/2, 2*v[1]-(a[1]+b[1])/2]; return { c, len:bezLut(a,c,b)[32] }; };
+function posAt(start, moves, tt){
+  let p=start;
+  for(const m of moves){
+    if(tt<m.t0) break;
+    if(m.hv){                                         // m.hv: [v0, v1] m/s — a run that starts or ends at speed
+      const k=clamp((tt-m.t0)/m.dur, 0, 1), D=dist(m.from, m.to)||1, T=m.dur, k2=k*k, k3=k2*k;
+      p = lerp2(m.from, m.to, (D*(3*k2-2*k3) + T*m.hv[0]*(k3-2*k2+k) + T*m.hv[1]*(k3-k2))/D); continue;
+    }
+    const k=profile(clamp((tt-m.t0)/m.dur, 0, 1), m.dur);
+    p = m.c ? bezAt(m, k) : lerp2(m.from, m.to, k);   // m.c: curved run (round the outside of a box)
+  }
+  return p;
+}
+const CLR = .6;   // nobody's body within 0.6 m of the rolling ball (except passer at the kick and receiver)
+
+// Plan a phase: every player's moves (start delays picked so nobody walks through the pass) and the pass.
+// carry (optional): the previous phase still playing out — { d: seconds into it, P: its pass,
+// starts: where everyone is now, moves: their unfinished moves re-timed to this phase }. Players
+// finish those first, so the next pass can start without anyone stopping or jumping.
+function planPhase(idx, carry){
+  const prev=PH[pv(idx)], ph=PH[idx], from=prev.pl.map(W), to=ph.pl.map(W);
+  // ph.restart: the ball changes groups (e.g. the other grid starts) — no pass between them
+  const OV = ph.onMove && (ph.passer!==prev.passer || ph.shot) && !ph.restart ? onMoveOv(idx, carry) : null;   // ph.onMove: passed (or shot) on the run
+  const P = OV ? (ph.shot ? planShot(idx, OV) : planPass(idx, true, OV)) : ph.passer!==prev.passer && !ph.restart ? planPass(idx, !!carry || !!ph.intercept) :ph.shot ? planShot(idx) : null;
+  const starts = carry ? carry.starts : from;
+  const moves = from.map((_,i)=>carry ? carry.moves[i].slice() : []);
+  const busy = moves.map(mv=>mv.reduce((e,m)=>Math.max(e, m.t0+m.dur), 0));
+  const lastTo = i=>moves[i].length ? moves[i][moves[i].length-1].to : carry ? carry.starts[i] : from[i];   // where a carried run ends
+  // DRILL.chain: a run still going (Auto moved on mid-run) carries straight on into this one — no stop
+  const chainV = from.map((_,i)=>{
+    if(!DRILL.chain || !carry || (P && i===P.p) || moves[i].length!==1 || moves[i][0].t0>=0 || moves[i][0].c || (ph.via && ph.via[i]) || dist(starts[i], to[i])<=.3) return 0;
+    const vt=speedToward(starts[i], moves[i], to[i]); if(vt<=.5) return 0;
+    moves[i]=[]; busy[i]=0; return vt;
+  });
+  const shiftP = d=>{ P.tSet+=d; P.tKick+=d; P.tArr+=d; P.tRest+=d; if(P.drib) P.drib.T.forEach(e=>e.t+=d); };
+  if(P && !OV && carry && carry.P && restSpot(pv(idx)).ot){
+    const arr=carry.P.tArr-carry.d;                                           // previous ball arrives at the striker
+    if(arr>OT_K-.2){ P.inc={ P:carry.P, d:carry.d }; shiftP(arr-P.tKick); }
+  }
+  // ph.intercept: the receiver is a defender reading the pass — timed to step into the lane as the ball arrives
+  if(P && ph.intercept){ const r=P.r, need=busy[r] + moveDur(dist(lastTo(r), to[r]), DRILL.roles[r], paceOf(ph, r)) - P.tArr; if(need>0) shiftP(need); }
+  // (ph.inStride passes don't wait: they're aimed into the run while it is still going)
+  else if(P && P.r>=0 && !P.inc && !(ph.inStride && OV) && (carry ? (!restSpot(pv(idx)).ot || busy[P.r]>0) : busy[P.r]>0)){   // the receiver is set before the ball arrives
+    const r=P.r, dR=dist(lastTo(r), to[r]);
+    const need=busy[r] + (dR>.02 ? (chainV[r] ? chainDur(dR, r, ph, chainV[r]) : moveDur(dR, DRILL.roles[r])) : 0) + .35 - P.tArr;
+    if(need>0) shiftP(need);
+  }
+  // the on-the-move pass: carry the ball along the run, strike it in stride, keep running after it
+  if(OV){
+    const h=P.p, O=OV.om;
+    if(O.flyIn){ moves[h]=[]; busy[h]=0; }                                   // (takes over the run in progress)
+    if(O.flyIn){                                                              // the run starts now: stretch it if the strike must wait
+      if(P.tKick>O.dur1) O.dur1=Math.min(P.tKick, 2.6*dist(O.a,O.K)/Math.max(O.v0,.1));
+      shiftP(O.dur1-P.tKick);
+    } else if(busy[h]>P.tKick-O.dur1) shiftP(busy[h]-(P.tKick-O.dur1));
+    const t0=P.tKick-O.dur1;
+    moves[h].push({ from:O.a, to:O.K, t0, dur:O.dur1, hv:[O.v0, O.vs], om:true },
+                  { from:O.K, to:O.c, t0:P.tKick, dur:O.dur2, hv:[O.vs, 0], om:true });
+    busy[h]=P.tKick+O.dur2;
+    P.drib=omTouches(h, starts[h], moves[h], t0, P.tKick, SC.ball.slice(), P.A, O.flyIn && carry ? dribLead(SC.drib, carry.d) : null);
+    P.om=O; P.ks=OV.ks; P.plantW=OV.plantW;
+  }
+  let end=Math.max(0, ...busy);
+  const minClear=(i, mv)=>{
+    if(!P) return 9;
+    let m=9;
+    for(let tt=P.inc ? 0 : P.tKick; tt<=P.tRest+.2; tt+=.025){
+      if(i===P.p && tt<P.tKick+.3) continue;
+      m=Math.min(m, dist(posAt(starts[i], mv, tt), ballAt(P, tt)));
+    }
+    return m;
+  };
+  let nDef=0;
+  from.forEach((_,i)=>{
+    let a=lastTo(i);
+    const b=to[i], def=isDef(i), kD = def ? nDef++ : 0;
+    if(OV && i===P.p) return;                                                 // (on-the-move pass: run planned above)
+    if(P && P.shot && i===P.gk){                                          // keeper: pushes off sideways into the dive as the shot is struck
+      const A=P.A, M=P.meet, k=Math.abs(M[1]-A[1])>.1 ? clamp((a[1]-A[1])/(M[1]-A[1]), 0, 1) : 1, xb=A[0]+(M[0]-A[0])*k;
+      const st=clamp(xb-a[0], -DRILL.gkPush||-.5, DRILL.gkPush||.5);
+      if(Math.abs(st)>.05){ moves[i].push({ from:a, to:[a[0]+st, a[1]], t0:Math.max(busy[i], diveT(P)+DIVE.load), dur:.45 }); end=Math.max(end, diveT(P)+.6); }
+      return;
+    }
+    if(P && i===P.p){                                                         // (already at the ball — no step-up)
+      if(dist(a,P.kickPos)>.02) moves[i].push({ from:a, to:P.kickPos, t0:busy[i], dur:Math.max(.2, P.tSet-busy[i]) });
+      a=P.kickPos;
+    }
+    const v0=chainV[i];
+    const d=dist(a,b);
+    if(d<.02){ end=Math.max(end, moves[i].length && P ? P.tSet : 0); return; }
+    const cv=curve(a, b, ph.via && ph.via[i]);
+    const dur = v0 ? chainDur(d, i, ph, v0)
+                   : moveDur(cv ? cv.len : d, DRILL.roles[i], paceOf(ph, i));                             // ph.pace: a phase of sprints
+    let base=0;
+    if(P){
+      base = i===P.p ? P.tSet+K.END-.1                                        // after the follow-through
+           : i===P.r ? (ph.intercept ? Math.max(0, P.tArr-dur) : 0)           // gets set early (an interceptor: just in time)
+           : def     ? P.tKick-.05+.09*kD                                     // defenders react to the strike
+           :           Math.max(0, P.tKick-.35)+.07*(i%6);                    // move as the ball travels
+    }
+    const go = !!(ph.go && ph.go[i]!=null);                                   // ph.go: { playerIndex: start } — an anticipated run, timed
+    base=Math.max(base, busy[i]);
+    let best=null, bestC=-1;
+    if(go) best=ph.go[i];
+    else if(v0) best=0;
+    else if(P && i!==P.r){
+      const cands=[]; for(let k=0;k<=24;k++) cands.push(base+k*.1);
+      if(i!==P.p) for(let k=1;k<=10;k++) if(base-k*.1>=busy[i]) cands.push(base-k*.1);   // the passer never sets off mid-kick
+      for(const t0 of cands){
+        const mv=[...moves[i], { from:a, to:b, t0, dur, c:cv&&cv.c }], c=minClear(i, mv);
+        if(c>=CLR){ best=t0; break; }
+        if(c>bestC){ bestC=c; best=t0; }
+      }
+    } else best=base;
+    moves[i].push(v0 ? { from:a, to:b, t0:0, dur, hv:[v0, 0] } : { from:a, to:b, t0:best, dur, c:cv&&cv.c, go });
+    end=Math.max(end, best+dur);
+  });
+  // DRILL.anticipate: the next receiver starts moving into their receiving spot as this pass is played,
+  // so the following pass can go straight off the first touch (they are not left waiting for the run)
+  const nx=PH[idx+1];
+  if(DRILL.anticipate && P && nx && nx.passer!==ph.passer){
+    const r2=nx.passer, a=lastTo(r2), b=W(nx.pl[r2]), d=dist(a,b);
+    if(d>.02){
+      const dur=moveDur(d, DRILL.roles[r2]), base=Math.max(moves[r2].reduce((e,m)=>Math.max(e, m.t0+m.dur), 0), P.tKick+.2);
+      let best=base, bestC=-1;
+      for(let k=0;k<=24;k++){
+        const t0=base+k*.1, c=minClear(r2, [...moves[r2], { from:a, to:b, t0, dur }]);
+        if(c>=CLR){ best=t0; break; }
+        if(c>bestC){ bestC=c; best=t0; }
+      }
+      moves[r2].push({ from:a, to:b, t0:best, dur, ant:true });
+    }
+  }
+  // nx.early (flowing drills): players listed on the NEXT phase start that phase's runs during this one,
+  // as this pass is struck (e.g. following a switch over to the other grid)
+  if(carry && nx && nx.early){
+    nx.early.forEach(i=>{
+      const a=lastTo(i), b=W(nx.pl[i]), d=dist(a,b);
+      if(d<.02) return;
+      const cv=curve(a, b, nx.via && nx.via[i]);
+      const dur=moveDur(cv ? cv.len : d, DRILL.roles[i], paceOf(nx, i)), base=Math.max(moves[i].reduce((e,m)=>Math.max(e, m.t0+m.dur), 0), P ? (i===P.p ? P.tKick+.3 : P.tKick+.1) : 0);   // pass and move: the passer is off as the strike finishes
+      let best=base, bestC=-1;
+      for(let k=0;k<=24;k++){
+        const t0=base+k*.1, c=minClear(i, [...moves[i], { from:a, to:b, t0, dur, c:cv&&cv.c }]);
+        if(c>=CLR){ best=t0; break; }
+        if(c>bestC){ bestC=c; best=t0; }
+      }
+      moves[i].push({ from:a, to:b, t0:best, dur, c:cv&&cv.c, early:true });
+    });
+  }
+  // ph.inStride: the pass is played into the receiver's path — aimed at where the run will have taken
+  // them when it gets there, just ahead of the feet, so they meet it at full stride (no stopping, no cushion)
+  if(P && ph.inStride && P.r>=0){
+    const r=P.r, at=t=>posAt(starts[r], moves[r], t);
+    let tA=P.tArr;
+    for(let k=0;k<8;k++){
+      const p=at(tA), q2=at(tA+.06), d=dist(p,q2), u = d>1e-3 ? [(q2[0]-p[0])/d, (q2[1]-p[1])/d] : unit([p[0]-P.A[0], p[1]-P.A[1]]);
+      const m=[p[0]+u[0]*.3, p[1]+u[1]*.3], L=dist(P.A, m);
+      P.meet=m; P.rest=m.slice(); tA=P.tKick+Math.max(.4, L/ballSpeed(L));
+    }
+    P.tArr=tA; P.tRest=tA; P.ot=true; P.inStride=true;
+  }
+  if(P) end=Math.max(end, P.tRest+.4);
+  // ph.lead: seconds of stillness before this phase's play starts (e.g. while the camera moves in)
+  if(ph.lead){
+    if(P) shiftP(ph.lead);
+    moves.forEach((mv,i)=>mv.forEach((m,k)=>{ if((!carry || k>=carry.moves[i].length || m.om) && !m.go) m.t0+=ph.lead; }));
+    end+=ph.lead;
+  }
+  return { from, starts, moves, P, end };
+}
+
+// ╔══════════════════════════════════════════════════════════════════╗
+// ║  DRAWING — every part is a stroked/filled path, depth-sorted     ║
+// ╚══════════════════════════════════════════════════════════════════╝
+function segItem(a, b, wM, color, bias){
+  const A=project(cam,a), P=project(cam,b);
+  if(A[2]<.6 || P[2]<.6) return null;
+  const z=(A[2]+P[2])/2;
+  return { z:z+(bias||0), d:`M${A[0].toFixed(1)} ${A[1].toFixed(1)}L${P[0].toFixed(1)} ${P[1].toFixed(1)}`,
+           stroke:color, w:(wM*cam.f/z).toFixed(2) };
+}
+function dotItem(c, rM, color, bias){
+  const C=project(cam,c);
+  if(C[2]<.6) return null;
+  return { z:C[2]+(bias||0), raw:C[2], d:`M${C[0].toFixed(1)} ${C[1].toFixed(1)}h.01`,
+           stroke:color, w:(2*rM*cam.f/C[2]).toFixed(2) };
+}
+function polyD(pts){ return 'M'+pts.map(p=>{ const s=project(cam,p); return s[0].toFixed(1)+' '+s[1].toFixed(1); }).join('L')+'Z'; }
+function lineD(a, b){ const s=project(cam,a), e=project(cam,b); return `M${s[0].toFixed(1)} ${s[1].toFixed(1)}L${e[0].toFixed(1)} ${e[1].toFixed(1)}`; }
+const quad = (x0,z0,x1,z1)=>[[x0,.005,z0],[x1,.005,z0],[x1,.005,z1],[x0,.005,z1]];
+function coneItem(x, z){
+  const P=[[x-.13,0,z],[x+.13,0,z],[x,.3,z]].map(p=>project(cam,p));
+  return { z:(P[0][2]+P[1][2])/2, fill:'#f28c1a', d:'M'+P.map(p=>p[0].toFixed(1)+' '+p[1].toFixed(1)).join('L')+'Z' };
+}
+
+// f.op (optional, 0–1): faded figure, e.g. players in a grid that's not in play
+function figureItems(f, items){
+  const J=fkF(f), s=Math.sin(f.yaw), c=Math.cos(f.yaw), tc=TEAM[f.team]||f.team;
+  const Wd = b=>worldOf(f, b), op=f.op==null || f.op>.99 ? null : +f.op.toFixed(2);
+  const push = it=>{ if(it){ if(op!=null) it.op=op; items.push(it); } };
+  [0,1].forEach(i=>{
+    const hip=Wd(J['hip'+i]), knee=Wd(J['knee'+i]), ank=Wd(J['ank'+i]), toe=Wd(J['toe'+i]);
+    const midT=lerp3(hip,knee,.45), sockTop=lerp3(knee,ank,.4), waist=add3(hip,[0,.03,0]);
+    push(segItem(midT, knee, .13, SKIN));
+    push(segItem(waist, midT, .19, SHORTS, .04));
+    push(segItem(knee, sockTop, .115, SKIN));
+    push(segItem(sockTop, ank, .12, tc));
+    push(segItem(ank, toe, .105, BOOT));
+  });
+  push(segItem(add3(Wd(J.hip0),[0,.03,0]), add3(Wd(J.hip1),[0,.03,0]), .22, SHORTS, .04));
+  // Torso reads wide from the front/back, narrow side-on
+  const vx=f.x-cam.pos[0], vz=f.z-cam.pos[2], vn=Math.hypot(vx,vz)||1;
+  const facing=Math.abs((vx*s+vz*c)/vn);
+  push(segItem(Wd(J.base), Wd(J.neck), .22+.14*facing, tc, .02));
+  [0,1].forEach(i=>{
+    const sh=Wd(J['sh'+i]), el=Wd(J['el'+i]), ha=Wd(J['hand'+i]), sl=lerp3(sh,el,.55);
+    push(segItem(sl, el, .085, SKIN));
+    push(segItem(sh, sl, .105, tc, -.001));
+    push(segItem(el, ha, .08, SKIN));
+  });
+  const H=Wd(J.head);
+  push(segItem(Wd(J.neck), H, .09, SKIN, .01));
+  // Head: hair at the back, eyes at the front — together they show where the head faces
+  const hy=f.yaw+f.headTurn, hs=Math.sin(hy), hc=Math.cos(hy);
+  const head=dotItem(H, .12, SKIN, -.01);
+  push(head);
+  push(dotItem([H[0]-hs*.04, H[1]+.035, H[2]-hc*.04], .112, HAIR, -.005));
+  [-1,1].forEach(k=>{
+    const eye=dotItem([H[0]+hs*.1+hc*k*.045, H[1]+.01, H[2]+hc*.1-hs*k*.045], .022, '#111', -.03);
+    if(eye && head && eye.raw < head.raw) push(eye);
+  });
+}
+
+function makePool(id, n){
+  const g=document.getElementById(id), pool=[];
+  for(let i=0;i<n;i++){ const el=document.createElementNS(SVGNS,'path'); g.appendChild(el); pool.push(el); }
+  return pool;
+}
+function drawItems(pool, items){
+  items.sort((a,b)=>b.z-a.z);
+  for(let i=0;i<pool.length;i++){
+    const el=pool[i], it=items[i];
+    if(!it){ if(el._on){ el.setAttribute('d',''); el._on=false; } continue; }
+    el._on=true;
+    el.setAttribute('d', it.d);
+    el.setAttribute('stroke', it.stroke||'none');
+    el.setAttribute('stroke-width', it.w||0);
+    el.setAttribute('fill', it.fill||'none');
+    const op=it.op==null ? 1 : it.op;
+    if(el._op!==op){ el.setAttribute('opacity', op); el._op=op; }
+  }
+}
+function makeShadows(id, n){
+  const g=document.getElementById(id), out=[];
+  for(let i=0;i<n;i++){
+    const el=document.createElementNS(SVGNS,'ellipse');
+    el.setAttribute('fill','rgba(0,0,0,0.38)');
+    g.appendChild(el); out.push(el);
+  }
+  return out;
+}
+function placeShadow(el, x, z, rM, lift){
+  const C=project(cam,[x,0,z]);
+  const rx=rM*cam.f/C[2]*(1+lift*.6);
+  el.setAttribute('cx',C[0].toFixed(1)); el.setAttribute('cy',C[1].toFixed(1));
+  el.setAttribute('rx',rx.toFixed(1));   el.setAttribute('ry',(rx*(Math.sin(cam.pitch)+.15)).toFixed(1));
+  el.setAttribute('opacity', (1-Math.min(.7, lift*2)).toFixed(2));
+}
+
+// ╔══════════════════════════════════════════════════════════════════╗
+// ║  SCENE — players, ball and timeline                              ║
+// ╚══════════════════════════════════════════════════════════════════╝
+// SC.ev: timed callbacks [{at, fn}] in absolute seconds (board updates when a pass lands, etc.)
+const SC = { t0:0, P:null, prevP:null, prevD:0, end:0, holder:0, holdYaw:0, rest:[0,0], ev:[], ball:[0,0], roll:0, rollDir:[0,1] };
+let figs = [];
+function makeFigs(){
+  figs = PH[0].pl.map((p,i)=>{
+    const w=W(p);
+    return { team:DRILL.teams[i], role:DRILL.roles[i], x:w[0], z:w[1], yaw:0, headTurn:0, neck:.2, gait:Math.random(),
+             cad:.94+.12*Math.random(), ph:i*1.37, vx:0, vz:0, q:null, lift:0, start:w, moves:[] };
+  });
+  return figs;
+}
+
+// Facing: everyone's body is open to the ball and the grid; defenders square up to the ball
+function faceYaw(f, i, tt){
+  const P=SC.P, b=SC.ball, ang=p=>Math.atan2(p[0]-f.x, p[1]-f.z);
+  if(P && i===P.p && tt<P.tKick+.35) return P.yawK;          // opened up to the target for the pass
+  if(P && i===P.r && tt<P.tRest+.5)  return P.yawR;          // body shape set before the ball arrives
+  // SC.feint (ph.feint, opt-in): just after the control the holder sells a pass that way, then opens back up
+  if(i===SC.holder && SC.feint && P && i===P.r && tt>P.tRest+.5 && tt<P.tRest+1.05) return ang(SC.feint);
+  if(i===SC.holder) return SC.holdYaw;                       // on the ball: stays open to the next pass
+  if(f.role==='att') return ang(lerp2(b, SC.centre||[0,0], .4));
+  return ang(b);
+}
+function snapFig(f, i){
+  f.vx=f.vz=0; f.moves=[]; f.start=[f.x,f.z];
+  f.yaw=faceYaw(f, i, 99); f.headTurn=0;
+  f.neck=.25; f.q=gaitQ(f, 0, 1, 0, 0, 0);
+}
+
+function updateFig(f, i, tt, t, dt){
+  const p=posAt(f.start, f.moves, tt), vx=(p[0]-f.x)/dt, vz=(p[1]-f.z)/dt;
+  f.x=p[0]; f.z=p[1];
+  const k=Math.min(1, dt*12); f.vx=mix(f.vx, vx, k); f.vz=mix(f.vz, vz, k);
+  const sp=Math.hypot(f.vx, f.vz);
+  // Facing — on a longer, quicker move the hips open towards the run while the eyes stay on the ball
+  let ty=faceYaw(f, i, tt);
+  const omP = SC.P && SC.P.onMove && i===SC.P.p;                             // on-the-move pass: opens up just before the strike
+  if(SC.drib && i===SC.drib.i && sp>.4 && !(omP && tt>SC.P.tSet-.2)) ty=Math.atan2(f.vx, f.vz);       // dribbling: faces the run
+  if((DRILL.setUp && SC.drib) || f.armK!=null){ const ak = DRILL.setUp && SC.drib && i===SC.drib.i && !(omP && tt>SC.P.tKick) ? .45 : 1; f.armK = mix(f.armK==null ? 1 : f.armK, ak, Math.min(1, dt*4)); }
+  if(sp>1.6) ty += .4*sstep(1.6,2.8,sp)*wrap(Math.atan2(f.vx,f.vz)-ty);
+  const P=SC.P, kicking = P && i===P.p && tt<P.tKick+.35;
+  f.yaw += wrap(ty-f.yaw)*Math.min(1, dt*(kicking ? 10 : f.role==='att' ? 6 : 7));
+  if(P && P.shot && i===P.gk && tt>diveT(P) && tt<diveT(P)+2.0){ if(P.gkYaw==null) P.gkYaw=f.yaw; f.yaw=P.gkYaw; }   // square on through the dive
+  // Head and eyes: on the ball; the player on the ball scans the grid, glancing down at it now and then
+  const b=SC.ball, db=Math.hypot(b[0]-f.x, b[1]-f.z), resting = i===SC.holder && !(P && tt<P.tRest+.5);
+  let ht = resting ? .75*Math.sin(t*1.5+f.ph) : clamp(wrap(Math.atan2(b[0]-f.x, b[1]-f.z)-f.yaw), -1.35, 1.35);
+  let nt = resting ? .28+.2*Math.max(0, Math.sin(t*2.6+f.ph)) : clamp(Math.atan2(1.5, db)-.12, .05, .55);
+  // SC.look (opt-in): 'down' = head bowed, eyes on the ball the whole time; 'scan' = checks both shoulders before it arrives
+  const lk = SC.look && P && i===P.r ? SC.look : null;
+  if(lk==='down'){ ht=clamp(wrap(Math.atan2(b[0]-f.x, b[1]-f.z)-f.yaw), -1.35, 1.35); nt=.9; }
+  else if(lk==='scan' && tt<P.tArr-.3){ const u=clamp(tt/(P.tArr-.3), 0, 1); ht=1.25*Math.sin(2*Math.PI*u); nt=.1; }
+  f.headTurn += (ht-f.headTurn)*Math.min(1, dt*(lk==='scan' ? 10 : 8));
+  f.neck += (nt-f.neck)*Math.min(1, dt*6);
+  // Travel direction in the body frame → gait
+  const s=Math.sin(f.yaw), c=Math.cos(f.yaw), n=sp||1;
+  let q=gaitQ(f, (f.vx*c - f.vz*s)/n, (f.vx*s + f.vz*c)/n, sp, dt, t);
+  // First touch still finishing from the phase before (the next pass started straight after it)
+  const pp=SC.prevP;
+  if(pp && i===pp.r && !pp.ot){
+    const v=tt+SC.prevD-pp.tArr;
+    if(v<.65) q=mixQ(q, recvQ(pp, v), 1-sstep(.5,.62,v));
+  }
+  // Kick / first touch, blended in and out
+  if(P && i===P.p){
+    const u=(tt-P.tSet)*(P.ks||1);                                           // P.ks: a quicker swing on the move
+    if(u>-.05 && u<K.END){
+      const w=sstep(0,.1,u)*(1-sstep(K.END-.12,K.END,u)), pw=P.plantW, dx=pw ? pw[0]-f.x : 0, dz=pw ? pw[1]-f.z : 0;
+      q=mixQ(q, kickQ(u, P.kfoot, pw ? [dx*c-dz*s, dx*s+dz*c] : null), w);
+    }
+  }
+  f.dive=null;
+  if(P && P.shot && i===P.gk){                                            // the keeper dives for it
+    const u=tt-diveT(P);
+    if(u>0 && u<2.2){
+      if(!P.gkS) P.gkS=Math.sign(bodyOf([f.x,f.z], f.yaw, P.meet)[0])||1;    // side fixed at the strike
+      q=mixQ(q, diveQ(u, P.gkS), sstep(0,.08,u)*(1-sstep(2.0,2.2,u)));
+      f.dive={ s:P.gkS, a:diveRoll(u) };
+    }
+  }
+  if(P && i===P.r && !P.ot){
+    const v=tt-P.tArr;
+    if(v>-.6 && v<.65){ const w=sstep(-.55,-.45,v)*(1-sstep(.5,.62,v)); q=mixQ(q, recvQ(P, v), w); }
+  }
+  f.q=q; f.lift=q[0];
+}
+
+// Start a phase. snap: jump straight to the board (Back, Setup). Otherwise plan the pass and the
+// moves; with DRILL.flow the phase carries on from wherever everyone is (runs still in progress are
+// finished, not restarted, and a first-time pass meets the ball still rolling in).
+// Returns the plan (null on a snap).
+// ph.dribble: the holder runs with the ball. The first touch takes it from where it lies; then a touch
+// every ~1.5 m pushes it just ahead and the player runs onto it; the last touch lets it roll to a stop
+// in front, on the line of the run.
+function buildDrib(idx, plan){
+  const i=PH[idx].passer, mv=plan.moves[i], st=plan.starts[i];
+  if(!mv.length) return null;
+  const t0=Math.max(0, mv[0].t0), t1=mv[mv.length-1].t0+mv[mv.length-1].dur;
+  const pos=t=>posAt(st, mv, t);
+  const fwd=t=>{ const a=pos(Math.max(t0, t-.06)), b=pos(Math.min(t1, t+.06)), d=dist(a,b); return d>1e-3 ? [(b[0]-a[0])/d, (b[1]-a[1])/d] : null; };
+  const b0=SC.ball.slice(), T=[{ t:t0, p:b0 }, { t:t0+.18, p:b0 }];
+  // ph.touches===1 straight after a ball received in stride: the receiving touch IS the touch — it
+  // goes from the foot at once (t 0) and the next contact is the last one, setting the next ball
+  const one = PH[idx].touches===1 && PH[idx-1] && PH[idx-1].inStride;
+  if(one){ T.length=0; T.push({ t:0, p:b0 }); }
+  let acc=0, q=pos(t0+.18), lastU=fwd(t0+.3)||[0,1];
+  for(let t=t0+.2; !one && t<t1-.35; t+=.02){
+    const p=pos(t); acc+=dist(p,q); q=p;
+    if(acc>=1.5){ const u=fwd(t)||lastU; lastU=u; T.push({ t, p:[p[0]+u[0]*.32, p[1]+u[1]*.32] }); acc=0; }
+  }
+  // DRILL.setUp: when the ball is played next, the last touch sets it in the kicking spot, body open to the pass
+  const nx=PH[idx+1], sets = DRILL.setUp && nx && !nx.onMove && (nx.passer!==i || nx.shot), R = sets ? restSpot(idx) : null;
+  const pe=pos(t1); T.push({ t:t1, p: R ? R.p.slice() : [pe[0]+lastU[0]*.45, pe[1]+lastU[1]*.45] });
+  return { i, T, end:T[T.length-1].p, yaw: R ? R.yawH : Math.atan2(lastU[0], lastU[1]) };
+}
+function dribAt(D, tt){
+  const T=D.T;
+  if(tt<=T[0].t) return T[0].p;
+  for(let k=1;k<T.length;k++) if(tt<T[k].t){
+    const x=(tt-T[k-1].t)/Math.max(1e-3, T[k].t-T[k-1].t);
+    return lerp2(T[k-1].p, T[k].p, 1-(1-x)*(1-x));                     // quick off the foot, slowing
+  }
+  return D.end;
+}
+function scenePhase(idx, t, snap){
+  const ph=PH[idx];
+  SC.centre=centreOf(idx);
+  SC.look = ph.look || null;                                  // ph.look: the receiver's head as the ball comes ('down' | 'scan')
+  SC.feint = ph.feint ? W(ph.feint) : null;                  // ph.feint: the body fakes a pass towards that point after the control
+  if(snap || idx===0){
+    figs.forEach((f,i)=>{ const w=W(ph.pl[i]); f.x=w[0]; f.z=w[1]; });
+    SC.P=null; SC.prevP=null; SC.holder=ph.passer; SC.holdYaw=restSpot(idx).yawH; SC.rest=restSpot(idx).p; SC.ball=SC.rest.slice(); SC.drib=null;
+    figs.forEach(snapFig);
+    SC.t0=t; SC.end=0; SC.ev=[];
+    return null;
+  }
+  const d=t-SC.t0;
+  const carry = DRILL.flow ? { d, P:SC.P,
+    starts: figs.map(f=>posAt(f.start, f.moves, d)),
+    moves:  figs.map(f=>f.moves.filter(m=>m.t0+m.dur>d).map(m=>Object.assign({}, m, { t0:m.t0-d }))) } : null;
+  if(!carry) SC.ev=[];
+  const plan=planPhase(idx, carry);
+  figs.forEach((f,i)=>{ f.start=plan.starts[i]; f.moves=plan.moves[i]; const p=posAt(f.start, f.moves, 0); f.x=p[0]; f.z=p[1]; });
+  SC.prevP = carry ? SC.P : null; SC.prevD=d;
+  SC.P=plan.P; SC.holder=ph.passer; SC.holdYaw=restSpot(idx).yawH; SC.rest=restSpot(idx).p;
+  SC.drib = ph.dribble && !plan.P ? buildDrib(idx, plan) : null;
+  if(SC.drib){ SC.rest=SC.drib.end; SC.holdYaw=SC.drib.yaw; }
+  if(plan.P && plan.P.drib) SC.drib=plan.P.drib;                             // (carrying it into an on-the-move pass)
+  SC.t0=t; SC.end=plan.end;
+  return plan;
+}
+// Seconds after the phase start that Auto may play the next pass in a flowing drill:
+// straight off the first touch, or timed so a first-time strike meets the ball as it arrives.
+// A phase with runs but no pass doesn't wait for long runs to finish — they carry on into the next pass.
+function flowNext(idx, plan){
+  if(!plan) return 0;
+  if(!plan.P) return PH[idx].hold!=null ? PH[idx].hold : Math.min(plan.end, 2);   // ph.hold overrides
+  return restSpot(idx).ot && idx<PH.length-1 ? plan.P.tArr-OT_K : plan.P.tRest+.05;
+}
+function sceneUpdate(t, dt){
+  const tt=t-SC.t0, P=SC.P;
+  const nb = P ? ballAt(P, tt) : SC.drib ? dribAt(SC.drib, tt) : SC.rest, d=dist(nb, SC.ball);
+  if(d>1e-4){ SC.rollDir=unit([nb[0]-SC.ball[0], nb[1]-SC.ball[1]]); SC.roll += d/BR; }
+  SC.ball=nb.slice();
+  figs.forEach((f,i)=>updateFig(f, i, tt, t, dt));
+  while(SC.ev.length && t>=SC.ev[0].at){ SC.ev.shift().fn(); }
+}
+// Players (with shadows) and the ball, into the depth-sorted item list
+function peopleItems(items, shadows){
+  figs.forEach((f,i)=>{ figureItems(f, items); placeShadow(shadows[i], f.x, f.z, .36, f.lift); });
+  const b=[SC.ball[0], BR, SC.ball[1]], u=SC.rollDir, r=SC.roll;
+  placeShadow(shadows[figs.length], b[0]+.04, b[2]+.04, .13, 0);
+  const o=dotItem(b, .13, '#1b1b1b', .002), w=dotItem(b, .115, '#f4f4f4');
+  if(o) items.push(o); if(w) items.push(w);
+  // dark patch turning as it rolls
+  const pt=[b[0]+u[0]*.07*Math.sin(r), b[1]+.07*Math.cos(r), b[2]+u[1]*.07*Math.sin(r)];
+  if(toCam(cam,pt)[2] < toCam(cam,b)[2]){ const pi=dotItem(pt, .035, '#3a3a3a', -.003); if(pi) items.push(pi); }
+}
+
+/*@@ENGINE-END*/
+/*@@CORE*/
+// ╔══════════════════════════════════════════════════════════════════╗
+// ║  DRILL — Two Goal Game                                           ║
+// ╚══════════════════════════════════════════════════════════════════╝
+// Three 16 × 20 m boxes side by side, a 4 m endzone at each end, a mini goal across each corner of each
+// box (two goals to attack at each end). Blue attack the goals at the bottom end, Red the top. Box 1
+// (middle) first plays one round of 1 v 1 (Blue, then Red) inside yellow cones 3 yds in from each sideline, then 2 v 2, box 2 (right) 3 v 3; the left box waits, faded. To score, the attacker has to
+// be in the endzone first, then shoot. The coach, on the side of the box halfway up, starts each box.
+// Board coordinates are world metres [x across (+ = screen right), z up the box (+ = towards the top)].
+const BW = 16, BL = 20, HB = BW/2, HLB = BL/2, EZ = 4, GAP = 3;
+const BX = [-(BW+GAP), 0, BW+GAP];                                  // left, middle, right box centres
+const W  = p=>[p[0], p[1]];
+const LM = (x,z)=>[x, z], LR = (x,z)=>[x+BX[2], z], LL = (x,z)=>[x+BX[0], z];
+// Mini goal across a corner: mouth centre m, n = into the box, t = along the mouth; posts at m ± t·w
+function cornerGoal(cx, sx, sz){
+  const n=[-sx*Math.SQRT1_2, -sz*Math.SQRT1_2], t=[-n[1], n[0]], c=[cx+sx*HB, sz*HLB];
+  return { m:[c[0]+n[0], c[1]+n[1]], n, t, w:1, h:.9, d:.6 };
+}
+const GOALS = [];
+BX.forEach(cx=>[[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([sx,sz])=>GOALS.push(cornerGoal(cx, sx, sz))));
+// Shot target: a corner of the goal — inside the post on the end line, just over the goal line
+function goalSpot(cx, sx, sz){
+  const g=cornerGoal(cx, sx, sz), a=[g.m[0]+g.t[0]*.6, g.m[1]+g.t[1]*.6], b=[g.m[0]-g.t[0]*.6, g.m[1]-g.t[1]*.6];
+  const p = Math.abs(a[1])>Math.abs(b[1]) ? a : b;
+  return [p[0]-g.n[0]*.12, p[1]-g.n[1]*.12];
+}
+
+// Camera: all three boxes for the set-ups; otherwise framed on the box in play, following the ball
+const CAM_AIR = { pos:[0,36,-31], look:[0,0,1.2], f:268, cy:205 };
+const CAM_BOX = { y:18.5, back:19, f:365, cy:214 };
+const cam = lookCam(CAM_AIR);
+
+// Actors: box 1 (middle) 0 Blue 1, 1 Blue 2, 2 Red 1, 3 Red 2 · box 2 (right) 4–6 Blue 1–3, 7–9 Red 1–3 ·
+// left box (waiting) 10–12 Blue, 13–15 Red · 16 the coach. holder = who has the ball at the end of the phase.
+const TEAMS = ['blue','blue','red','red', 'blue','blue','blue','red','red','red', 'blue','blue','blue','red','red','red', '#8d939c'];
+const BOXOF = [1,1,1,1, 2,2,2,2,2,2, 0,0,0,0,0,0, -1];
+const TAGS  = ['1','2','1','2', '1','2','3','1','2','3', '','','','','','', 'C'];
+const BLUE_ATT = TEAMS.map(t=>t==='blue' ? 'att' : t==='red' ? 'def' : 'coach');
+const RED_ATT  = TEAMS.map(t=>t==='red' ? 'att' : t==='blue' ? 'def' : 'coach');
+// Every defender stays goal side (below a Blue attacker, above a Red one) of the player they mark.
+const MID0   = [LM(-3.7,4.4), LM(3.5,-1.5), LM(-2.2,1.6), LM(3.9,-4.2)];
+const RIGHT0 = [LR(-3.7,5.3), LR(-1.3,1.0), LR(2.3,3.6), LR(-4.6,1.8), LR(-0.9,-1.4), LR(2.6,0.9)];
+const LEFT0  = [LL(-4.4,4.6), LL(0.8,2.6), LL(4.6,4.2), LL(-3.6,1.6), LL(1.4,-0.6), LL(4.2,1.2)];
+// The coach: on the left side of the box in play, halfway up (in the gap between the boxes)
+const COACH_M = LM(-HB-1.6, .8), COACH_R = LR(-HB-1.6, .8);
+let cur = [...MID0, ...RIGHT0, ...LEFT0, COACH_M];
+const step = (o, mv)=>{ cur=cur.slice(); Object.entries(mv||{}).forEach(([i,v])=>cur[+i]=v);
+  return Object.assign(o, { pl:cur, passer:o.holder, roles:o.roles||BLUE_ATT }); };
+
+const PH = [
+// ── Box 1, first: one round of 1 v 1 inside the yellow cones (3 yds in from each sideline) ──
+// Blue 2 and Red 2 wait outside the right sideline. Take-on: drive straight at the defender, the
+// defender commits, one sharp cut onto the diagonal, into the endzone, finish.
+step({ label:"1 v 1 First", air:true, holder:16, box:1, oneV1:true, wait:[1,3], status:'Box 1 · 1 v 1',
+  desc:"Before the 2 v 2, one round of 1 v 1 in a smaller area: yellow cones 3 yds in from each sideline. Blue attacks the bottom goals, Red the top." },
+  { 0:LM(-1.3,4.3), 2:LM(-1.2,-3.6), 1:LM(HB+1.3,-1.4), 3:LM(HB+1.3,1.6), 16:COACH_M }),
+
+step({ label:"Coach Plays In", holder:0, box:1, oneV1:true, wait:[1,3], inStride:true, onMove:LM(-HB-.85,1.05), go:{ 0:0 }, status:'Blue on the ball',
+  desc:"The coach plays in to Blue, who comes short to get free and takes it in stride, already facing forward. Red steps up, staying goal side." },
+  { 0:LM(-3.4,1.7), 2:LM(-2.3,-2.6), 16:LM(-HB-.55,1.15) }),
+
+step({ label:"Drive at the Defender", holder:0, box:1, oneV1:true, wait:[1,3], dribble:true, pace:{ 0:1.05, 2:.6 }, status:'Blue · 1 v 1',
+  desc:"Blue drives straight at the defender — no side-steps. Red comes to meet it: low, side-on, short quick steps." },
+  { 0:LM(-2.95,.4), 2:LM(-2.45,-1.7) }),
+
+step({ label:"Defender Commits — Cut!", holder:0, box:1, oneV1:true, wait:[1,3], dribble:true, go:{ 2:0 }, pace:{ 0:1.35, 2:1.1 }, status:'Blue · beats Red',
+  desc:"Red commits to the tackle. In that moment Blue cuts sharply onto the diagonal, past Red and away." },
+  { 0:LM(.1,-3.6), 2:LM(-2.85,-.5) }),
+
+step({ label:"Arrive in Endzone", holder:0, box:1, oneV1:true, wait:[1,3], dribble:true, pace:{ 0:1.2, 2:1.1 }, status:'Blue · into the endzone',
+  desc:"Blue drives on into the endzone, Red chasing. Arrive first, then shoot." },
+  { 0:LM(1.5,-7.1), 2:LM(-.6,-4.6) }),
+
+step({ label:"Score", holder:0, box:1, oneV1:true, wait:[1,3], shot:goalSpot(BX[1],1,-1), onMove:LM(1.8,-7.5), status:'Blue score!',
+  desc:"Blue is in the endzone — shoots and scores in the corner of the goal." },
+  { 0:LM(2.1,-7.9), 2:LM(.4,-6.0) }),
+
+// Red's turn: the coach serves the next ball to Red, who attacks the top goals
+step({ label:"Red's Turn", restart:true, holder:16, box:1, oneV1:true, wait:[1,3], roles:RED_ATT, hold:2.4, status:'Box 1 · 1 v 1',
+  desc:"Next ball from the coach — now Red attacks the top goals and Blue defends." },
+  { 2:LM(-1.3,-2.9), 0:LM(-1.4,3.8), 16:COACH_M }),
+
+step({ label:"Coach Plays In", holder:2, box:1, oneV1:true, wait:[1,3], roles:RED_ATT, inStride:true, onMove:LM(-HB-.85,1.05), go:{ 2:0 }, status:'Red on the ball',
+  desc:"The coach plays in to Red, who comes short to get free and takes it in stride, already facing forward. Blue steps up, staying goal side." },
+  { 2:LM(-3.4,-.1), 0:LM(-2.3,3.0), 16:LM(-HB-.55,1.15) }),
+
+step({ label:"Drive at the Defender", holder:2, box:1, oneV1:true, wait:[1,3], roles:RED_ATT, dribble:true, pace:{ 2:1.05, 0:.6 }, status:'Red · 1 v 1',
+  desc:"Red drives straight at the defender. Blue comes to meet it: low, side-on, short quick steps." },
+  { 2:LM(-2.9,1.4), 0:LM(-2.4,3.0) }),
+
+step({ label:"Defender Commits — Cut!", holder:2, box:1, oneV1:true, wait:[1,3], roles:RED_ATT, dribble:true, go:{ 0:0 }, pace:{ 2:1.35, 0:1.1 }, status:'Red · beats Blue',
+  desc:"Blue commits to the tackle. Red cuts sharply onto the diagonal, past Blue and away." },
+  { 2:LM(.1,4.6), 0:LM(-2.85,1.8) }),
+
+step({ label:"Arrive in Endzone", holder:2, box:1, oneV1:true, wait:[1,3], roles:RED_ATT, dribble:true, pace:{ 2:1.2, 0:1.1 }, status:'Red · into the endzone',
+  desc:"Red drives on into the endzone, Blue chasing. Arrive first, then shoot." },
+  { 2:LM(1.5,7.1), 0:LM(-.6,4.6) }),
+
+step({ label:"Score", holder:2, box:1, oneV1:true, wait:[1,3], roles:RED_ATT, shot:goalSpot(BX[1],1,1), onMove:LM(1.8,7.5), status:'Red score!',
+  desc:"Red is in the endzone — shoots and scores. Beat the defender, arrive first, then shoot." },
+  { 2:LM(2.1,7.9), 0:LM(.4,6.0) }),
+
+// ── Box 1: 2 v 2 ──
+step({ label:"Starting Shape", restart:true, air:true, holder:16, box:1, status:'Box 1 · 2 v 2',
+  desc:"Now 2 v 2 on the full box. Attackers: disguise the game, feint, commit, explode. Defenders: bend knees, show one side, be aggressive in the tackle." },
+  { 0:MID0[0], 1:MID0[1], 2:MID0[2], 3:MID0[3], 16:COACH_M }),
+
+step({ label:"Coach Plays In", holder:0, box:1, inStride:true, onMove:LM(-HB-.85,1.05), go:{ 0:0, 2:0 }, via:{ 0:LM(-2.5,5.7) }, status:'Blue on the ball',
+  desc:"The coach plays in to Blue 1, who checks away from Red 1 and comes short to get free. Red 1 goes with them, staying goal side." },
+  { 0:LM(-5.7,3.8), 2:LM(-5.0,2.4), 16:LM(-HB-.55,1.15) }),
+
+step({ label:"Attacking Options", holder:1, box:1, onMove:LM(-4.8,3.9), go:{ 2:0 }, pace:{ 2:1.15 }, status:'Blue · 1-2 wall pass',
+  desc:"Blue 1 plays it to Blue 2 and spins off Red 1 straight away. Red 1 was touch tight on the ball but is left behind. Option: dribble 1v1 or use a teammate." },
+  { 0:LM(-3.2,1.2), 1:LM(2.6,0.9), 3:LM(3.2,-0.9), 2:LM(-5.3,2.9) }),
+
+step({ label:"Ball in Behind", holder:0, box:1, inStride:true, onMove:LM(2.15,0.5), pace:{ 0:1.2 }, status:'Blue · in behind',
+  desc:"Blue 2 plays it diagonally into the space behind Red 1, and Blue 1 runs onto it without breaking stride." },
+  { 0:LM(-3.4,-3.4), 2:LM(-4.3,0.4), 1:LM(1.7,0.0) }),
+
+step({ label:"Arrive in Endzone", holder:0, box:1, dribble:true, pace:{ 0:1.2 }, status:'Blue · into the endzone',
+  desc:"Blue 1 carries it on into the endzone — arrive first, then shoot. Blue 2 follows up in support." },
+  { 0:LM(-3.4,-6.9), 2:LM(-4.4,-3.6), 1:LM(0.3,-3.6), 3:LM(1.0,-4.7) }),
+
+step({ label:"Score in Endzone", holder:0, box:1, shot:goalSpot(BX[1],-1,-1), onMove:LM(-3.55,-7.6), status:'Blue score!',
+  desc:"Blue 1 is in the endzone — shoots on the run and scores in the corner." },
+  { 0:LM(-3.9,-8.2), 2:LM(-4.5,-5.2), 1:LM(0.1,-4.6), 3:LM(0.8,-5.6) }),
+
+// ── Box 2: 3 v 3 ── the coach restarts in the next box; box 1 waits, faded, its ball in the net
+step({ label:"Starting Shape", restart:true, air:true, netBall:true, holder:16, box:2, hold:2.8, status:'Box 2 · 3 v 3',
+  desc:"Blue attacker lines up 1v1 against the Red defender on the outside. 3v3 starting positions." },
+  { 0:MID0[0], 1:MID0[1], 2:MID0[2], 3:MID0[3], 16:COACH_R }),
+
+step({ label:"Coach Plays In", holder:4, box:2, inStride:true, onMove:LR(-HB-.85,1.05), go:{ 4:0, 7:0 }, status:'Blue on the ball',
+  desc:"The coach plays in to Blue 1, who checks away from Red 1 and comes short to get free. Red 1 follows, goal side." },
+  { 4:LR(-6.0,3.4), 7:LR(-5.0,2.0), 16:LR(-HB-.55,1.15) }),
+
+step({ label:"Drive Outside", holder:4, box:2, dribble:true, go:{ 5:.3, 8:.3 }, pace:{ 7:.86 }, status:'Blue · 1 v 1',
+  desc:"Blue attacker drives 1v1 on the outside of the Red defender — no pass used." },
+  { 4:LR(-6.7,-1.5), 7:LR(-5.6,-2.6), 5:LR(-2.0,-0.7), 8:LR(-1.6,-2.8), 6:LR(2.0,1.4), 9:LR(2.4,-0.8) }),
+
+step({ label:"Interception", holder:7, box:2, intercept:true, onMove:LR(-6.6,-0.9), status:'Red win it!',
+  desc:"Blue 1 passes to Blue 2 — Red 1 reads the pass, intercepts near Blue 2, and prepares to drive into the endzone." },
+  { 7:LR(-3.1,-0.95), 4:LR(-6.75,-1.8) }),
+
+step({ label:"Drive Into the Endzone", holder:7, box:2, dribble:true, roles:RED_ATT, pace:{ 7:1.2 }, go:{ 5:.45 }, via:{ 5:LR(-1.0,1.6) }, status:'Red · into the endzone',
+  desc:"Red 1 drives straight up into the endzone at the top. Blue 2 turns and chases, but can't get back in time." },
+  { 7:LR(-2.1,6.5), 5:LR(-0.9,4.0), 4:LR(-5.6,1.6), 6:LR(0.6,4.4), 8:LR(0.4,2.0), 9:LR(3.6,3.0) }),
+
+step({ label:"Shoot & Score", holder:7, box:2, shot:goalSpot(BX[2],-1,1), onMove:LR(-2.35,7.3), roles:RED_ATT, status:'Red score!',
+  desc:"Red 1 is in the endzone — shoots into the mini goal. Arrived first, then scored." },
+  { 7:LR(-2.7,7.9), 5:LR(-1.3,5.6), 6:LR(0.2,5.3), 4:LR(-5.6,2.5), 8:LR(0.3,3.0), 9:LR(3.4,3.8) })
+];
+
+// Game-share pace: first time where the angle allows; runs carry on; quick passes.
+const DRILL = { teams:TEAMS.slice(), roles:BLUE_ATT.slice(),
+                oneTouch:true, flow:true, setUp:true, chain:true, rollOn:true, ballK:1.3,
+                centre: idx=>[BX[PH[idx].box], 0] };
+/*@@END*/
+
+// ── Scene ────────────────────────────────────────────────────────────
+makeFigs();
+// Ground that reaches behind the camera would flip and flash as the camera moves: clip every ground
+// polygon and line at a near plane in front of the lens (identical output for anything fully in view)
+const NEAR = .3;
+const nearCut = (a, b)=>{ const u=(NEAR-a[2])/(b[2]-a[2]); return [a[0]+(b[0]-a[0])*u, a[1]+(b[1]-a[1])*u, NEAR]; };
+const scr = c=>{ const s=toScreen(cam, c); return s[0].toFixed(1)+' '+s[1].toFixed(1); };
+polyD = function(pts){
+  const C=pts.map(p=>toCam(cam, p)), out=[];
+  C.forEach((a,k)=>{ const b=C[(k+1)%C.length], ia=a[2]>NEAR, ib=b[2]>NEAR; if(ia) out.push(a); if(ia!==ib) out.push(nearCut(a, b)); });
+  return out.length<3 ? '' : 'M'+out.map(scr).join('L')+'Z';
+};
+lineD = function(a, b){
+  let A=toCam(cam, a), B=toCam(cam, b);
+  if(A[2]<=NEAR && B[2]<=NEAR) return '';
+  if(A[2]<=NEAR) A=nearCut(A, B); else if(B[2]<=NEAR) B=nearCut(B, A);
+  return 'M'+scr(A)+'L'+scr(B);
+};
+const pool = makePool('pool', 900);
+const shadows = makeShadows('shadows', figs.length+1);
+const tagEls = TAGS.map(tx=>{ const el=document.createElementNS(SVGNS,'text'); el.textContent=tx; document.getElementById('tags').appendChild(el); return el; });
+const $id = id=>document.getElementById(id);
+
+// Camera: k = 0 aerial … 1 framed on the box in play; x = which box; z = where along it (follows the ball)
+const CAMS = { k:0, kv:0, x:0, xv:0, z:0, zv:0 };
+function moveCam(dt, snap){
+  const ph=PH[current], tk = ph.air ? 0 : 1, tx = BX[ph.box], tz = clamp(SC.ball[1], -4.5, 4.5);
+  if(snap){ CAMS.k=tk; CAMS.kv=0; CAMS.x=tx; CAMS.xv=0; CAMS.z=tz; CAMS.zv=0; }
+  else {                                                                    // critically damped springs
+    const wk=2.6, wx=2.2, wz=3.0;
+    CAMS.kv += (wk*wk*(tk-CAMS.k) - 2*wk*CAMS.kv)*dt; CAMS.k += CAMS.kv*dt;
+    CAMS.xv += (wx*wx*(tx-CAMS.x) - 2*wx*CAMS.xv)*dt; CAMS.x += CAMS.xv*dt;
+    CAMS.zv += (wz*wz*(tz-CAMS.z) - 2*wz*CAMS.zv)*dt; CAMS.z += CAMS.zv*dt;
+  }
+  const k=clamp(CAMS.k, 0, 1), e=k*k*(3-2*k), A=CAM_AIR, Z=CAM_BOX, x=mix(A.pos[0], CAMS.x, e), z=CAMS.z;
+  Object.assign(cam, lookCam({ pos:[x, mix(A.pos[1],Z.y,e), mix(A.pos[2], z-Z.back, e)], look:[x, 0, mix(A.look[2], z, e)],
+                               f:mix(A.f,Z.f,e), cy:mix(A.cy,Z.cy,e) }));
+}
+
+const placeTxt = (id, p)=>{ const s=project(cam, p), el=$id(id); el.setAttribute('x', s[0].toFixed(1)); el.setAttribute('y', s[1].toFixed(1)); };
+// Ground (redrawn each frame — the camera moves): stripes, the three boxes and their endzones
+let TXT_AT = { goal:[0,2.4,-HLB] };
+function drawGround(){
+  let st='';
+  for(let z=-34; z<36; z+=4) st += polyD(quad(-44, z, 44, z+2));
+  $id('stripes').setAttribute('d', st);
+  const on=PH[current].box, L=(a,b)=>lineD([a[0],.005,a[1]], [b[0],.005,b[1]]);
+  const d={ boxOn:'', boxOff:'', ezOn:'', ezOff:'', marksOn:'', marksOff:'', ezlinesOn:'', ezlinesOff:'' };
+  BX.forEach((cx,b)=>{
+    const s = b===on ? 'On' : 'Off', x0=cx-HB, x1=cx+HB;
+    d['box'+s] += polyD(quad(x0, -HLB, x1, HLB));
+    d['ez'+s]  += polyD(quad(x0, HLB-EZ, x1, HLB)) + polyD(quad(x0, -HLB, x1, -HLB+EZ));
+    d['marks'+s] += L([x0,-HLB],[x1,-HLB]) + L([x1,-HLB],[x1,HLB]) + L([x1,HLB],[x0,HLB]) + L([x0,HLB],[x0,-HLB]);
+    d['ezlines'+s] += L([x0,HLB-EZ],[x1,HLB-EZ]) + L([x0,-HLB+EZ],[x1,-HLB+EZ]);
+  });
+  Object.entries(d).forEach(([id,v])=>$id(id).setAttribute('d', v));
+  placeTxt('ftGoal', TXT_AT.goal);
+}
+// Mini goals: posts, bar and a sloping net frame running back towards the corner
+function goalItems(items){
+  const lo=.35, add=it=>{ if(it) items.push(it); };
+  GOALS.forEach(g=>{
+    const P=u=>[g.m[0]+g.t[0]*u, g.m[1]+g.t[1]*u], Bk=u=>[g.m[0]+g.t[0]*u-g.n[0]*g.d, g.m[1]+g.t[1]*u-g.n[1]*g.d];
+    const A=P(-g.w), Bp=P(g.w), Ab=Bk(-g.w), Bb=Bk(g.w);
+    [[A,Ab],[Bp,Bb]].forEach(([p,b])=>{
+      add(segItem([p[0],0,p[1]],[p[0],g.h,p[1]], .08, '#f2f2f2'));
+      add(segItem([p[0],g.h,p[1]],[b[0],lo,b[1]], .03, '#bdbdbd')); add(segItem([b[0],0,b[1]],[b[0],lo,b[1]], .03, '#bdbdbd'));
+    });
+    add(segItem([A[0],g.h,A[1]],[Bp[0],g.h,Bp[1]], .08, '#f2f2f2'));
+    add(segItem([Ab[0],lo,Ab[1]],[Bb[0],lo,Bb[1]], .03, '#bdbdbd')); add(segItem([Ab[0],0,Ab[1]],[Bb[0],0,Bb[1]], .03, '#bdbdbd'));
+    for(let k=1;k<6;k++){ const u=-g.w+2*g.w*k/6, p=P(u), b=Bk(u);
+      add(segItem([p[0],g.h,p[1]],[b[0],lo,b[1]], .012, 'rgba(255,255,255,0.4)')); add(segItem([b[0],lo,b[1]],[b[0],0,b[1]], .012, 'rgba(255,255,255,0.4)')); }
+  });
+}
+
+// Status line above the scene
+function setBoard(idx){
+  const ph=PH[idx], sl=$id('scoreLbl'); sl.textContent=ph.status;
+  sl.style.color = /^Red/.test(ph.status) ? '#e05555' : /^Blue/.test(ph.status) ? '#6fb6f0' : '#9a9a9a';
+}
+// Boxes not in play: their players faded (the waiting box more so)
+function fadeBoxes(ph){ figs.forEach((f,i)=>{ const b=BOXOF[i]; f.op = ph.wait && ph.wait.includes(i) ? .55 : b<0 || b===ph.box ? 1 : b===0 ? .3 : .42; }); }   // ph.wait: waiting their turn
+
+const DRIB_HAND = .45;   // seconds before the end of a dribble that the next step takes over
+// The coach's spare balls, on the ground just behind the coach (towards the bottom of the gap)
+const ballsAt = c=>[[-.35,-.85],[.2,-1.0],[-.1,-1.4],[.4,-1.55],[-.45,-1.7]].map(d=>[c[0]+d[0], c[1]+d[1]]);
+// A finished ball stays in the net once play restarts (shot phases before idx with a restart after them)
+function netBalls(idx){
+  const out=[];
+  PH.forEach((p,k)=>{ if(!p.shot || k>=idx || !PH.slice(k+1, idx+1).some(q=>q.restart)) return;
+    const s=W(p.shot), g=GOALS.reduce((a,c)=>dist(c.m,s)<dist(a.m,s) ? c : a);
+    out.push({ p:[s[0]-g.n[0]*.35, s[1]-g.n[1]*.35], box:p.box }); });
+  return out;
+}
+// 1 v 1 area: a dotted line of small yellow cones 3 yds in from each sideline of the box
+const YD = .9144, ONEV1_IN = 3*YD;
+function yellowCone(x, z){
+  const P=[[x-.13,0,z],[x+.13,0,z],[x,.28,z]].map(p=>project(cam,p));
+  if(P.some(p=>p[2]<.5)) return null;
+  return { z:(P[0][2]+P[1][2])/2, fill:'#f5d90a', d:'M'+P.map(p=>p[0].toFixed(1)+' '+p[1].toFixed(1)).join('L')+'Z' };
+}
+function oneV1Cones(items){
+  const cx=BX[1];
+  [-1,1].forEach(s=>{ for(let z=-HLB; z<=HLB+.01; z+=2){ const it=yellowCone(cx+s*(HB-ONEV1_IN), z); if(it) items.push(it); } });
+}
+// Starts a phase; returns seconds until Auto plays on.
+function applyScene(idx, t, snap){
+  const ph=PH[idx], prevP=SC.P;
+  ph.roles.forEach((r,i)=>{ DRILL.roles[i]=r; if(figs[i]) figs[i].role=r; });
+  fadeBoxes(ph);
+  // the restart: the next box is already set up — a quick fade, no run back
+  if(ph.restart && !snap){ scenePhase(idx, t, true); const sv=$id('svg'); sv.classList.remove('cut'); void sv.offsetWidth; sv.classList.add('cut');
+    $id('ftGoal').classList.remove('show'); setBoard(idx); moveCam(0, true); return ph.hold!=null ? ph.hold : 2.5; }
+  const plan=scenePhase(idx, t, snap);
+  $id('ftGoal').classList.remove('show');
+  if(ph.shot){ const s=W(ph.shot); TXT_AT.goal=[s[0], 2.4, s[1]]; }
+  setBoard(idx);
+  if(!plan){ if(ph.shot) $id('ftGoal').classList.add('show'); moveCam(0, true); return 0; }
+  const P=plan.P;
+  if(P && P.shot) SC.ev.push({ at:t+P.tArr, fn:()=>$id('ftGoal').classList.add('show') });
+  let nx=flowNext(idx, plan);
+  // Never stop on the ball: a dribble hands on to the next step (the cut, the pass, the shot) while the
+  // carrier is still at speed, before the run eases to a stop. The next step carries the run on.
+  const nxPh=PH[idx+1];
+  // the next pass is struck on the move by this receiver: let the ball reach their feet first (no snap)
+  if(P && nxPh && nxPh.onMove && !nxPh.shot && nxPh.passer!==ph.passer && P.r===ph.passer) nx=Math.max(nx, P.tRest+.05);
+  if(ph.intercept && P && nxPh && nxPh.dribble && nxPh.passer===ph.passer) nx=Math.min(nx, P.tArr+.15);   // won it: straight off on the ball
+  if(ph.dribble && !P && nxPh && !nxPh.restart && nxPh.passer===ph.passer || ph.dribble && !P && nxPh && nxPh.onMove && !nxPh.restart){
+    const mv=plan.moves[ph.passer]||[];
+    if(mv.length){ const e=mv[mv.length-1].t0+mv[mv.length-1].dur; nx=Math.min(nx, Math.max(.6, e-DRIB_HAND)); }
+  }
+  return P && P.shot ? Math.max(nx, P.tArr+1.8) : nx;   // let the goal read
+}
+function updateScene(t, dt){ sceneUpdate(t, dt); moveCam(dt, false); }
+
+function renderScene(){
+  drawGround();
+  const items=[], ball=(p, op)=>{ const o=dotItem([p[0], BR, p[1]], .13, '#1b1b1b', .002), w=dotItem([p[0], BR, p[1]], .115, '#f4f4f4'); [o,w].forEach(it=>{ if(it){ if(op) it.op=op; items.push(it); } }); };
+  goalItems(items);
+  peopleItems(items, shadows);
+  ballsAt(PH[current].box===2 ? COACH_R : COACH_M).forEach(p=>ball(p));                   // the coach's balls
+  netBalls(current).forEach(n=>ball(n.p, n.box!==PH[current].box ? .5 : null));
+  if(PH[current].oneV1) oneV1Cones(items);
+  figs.forEach((f,i)=>{
+    const op=f.op==null ? 1 : f.op;
+    shadows[i].setAttribute('opacity', ((1-Math.min(.7, f.lift*2))*op).toFixed(2));
+    const el=tagEls[i]; if(!el) return;
+    const s=project(cam, [f.x, 2.12, f.z]); el.setAttribute('x', s[0].toFixed(1)); el.setAttribute('y', s[1].toFixed(1));
+    el.setAttribute('opacity', op<1 ? .35 : 1);
+  });
+  drawItems(pool, items);
+}
+
+// ╔══════════════════════════════════════════════════════════════════╗
+// ║  UI                                                              ║
+// ╚══════════════════════════════════════════════════════════════════╝
+let current=0, isAuto=false, timer=null;
+const now = ()=>performance.now()/1000;
+function retrigger(el, cls){ el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
+
+function applyPhase(idx, snap){
+  const ph=PH[idx];
+  current=idx;
+  const dur=applyScene(idx, now(), snap);
+  document.getElementById('badge').textContent=ph.label;
+  document.getElementById('desc').textContent=ph.desc;
+  document.querySelectorAll('.step-dot').forEach((d,i)=>{
+    d.classList.toggle('active', i===idx);
+    d.classList.toggle('done',   i<idx);
+  });
+  document.getElementById('prevBtn').style.opacity = idx===0 ? '0.3':'1';
+  document.getElementById('nextBtn').style.opacity = idx===PH.length-1 ? '0.3':'1';
+  return dur;
+}
+
+// Forward plays the pass and the movement; Back jumps straight to the earlier board.
+// Next pressed while the ball is still travelling: settle that board first, then play on.
+function changePhase(dir){
+  const next=clamp(current+dir, 0, PH.length-1);
+  if(next===current) return;
+  if(dir>0 && SC.P && now()<SC.t0+SC.P.tRest) applyScene(current, now(), true);
+  applyPhase(next, dir<0);
+}
+
+// Auto: game-share flow — each pass is played straight off the first touch (or first time),
+// while the others are still moving (set-up holds 2.5 s)
+function scheduleNext(wait){
+  timer=setTimeout(()=>{
+    if(current<PH.length-1){ scheduleNext(applyPhase(current+1)); }
+    else stopAuto();
+  }, (wait>0 ? wait : 2.5)*1000);
+}
+function toggleAuto(){
+  if(isAuto){ stopAuto(); return; }
+  isAuto=true;
+  document.getElementById('playBtn').textContent='⏸ Pause';
+  if(current===PH.length-1){ applyPhase(0, true); }
+  scheduleNext(0);
+}
+function stopAuto(){
+  isAuto=false; clearTimeout(timer);
+  document.getElementById('playBtn').textContent='▶ Auto';
+}
+
+let last=now();
+function frame(){
+  const t=now(), dt=clamp(t-last, 1/240, .05); last=t;
+  updateScene(t, dt); renderScene();
+  requestAnimationFrame(frame);
+}
+
+PH.forEach(()=>{ const d=document.createElement('div'); d.className='step-dot'; document.getElementById('stepDots').appendChild(d); });
+applyPhase(0, true);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
