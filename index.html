@@ -127,6 +127,10 @@
   .btn-primary:hover      { background: #e02228; }
   .btn-secondary          { background: transparent; color: #888; border: 1px solid #333; }
   .btn-secondary:hover    { border-color: #666; color: #ccc; }
+  .voice-row { display: flex; justify-content: center; margin-top: 10px; }
+  .btn-voice { background: transparent; color: #888; border: 1px solid #333; font-size: 12px; padding: 6px 14px; }
+  .btn-voice:hover { border-color: #666; color: #ccc; }
+  .btn-voice.on { color: #fff; border-color: #C61D23; background: rgba(198,29,35,0.15); }
 
   /* TSI Logo */
   .tsi-logo-wrap{display:flex;justify-content:center;padding:0 0 12px;width:100%;}
@@ -181,6 +185,7 @@
   <button class="btn btn-primary"   id="playBtn" onclick="toggleAuto()">▶ Auto</button>
   <button class="btn btn-secondary" id="nextBtn" onclick="changePhase(1)">Next →</button>
 </div>
+<div class="voice-row" id="voiceRow"><button class="btn btn-voice" id="voiceBtn" onclick="toggleVoice()">🔈 Voiceover: Off</button></div>
 
 <script>
 /*@@ENGINE*/
@@ -1151,6 +1156,7 @@ step({ label:"Score", holder:2, box:1, oneV1:true, wait:[1,3], roles:RED_ATT, sh
 
 // ── Box 1: 2 v 2 ──
 step({ label:"Starting Shape", restart:true, air:true, holder:16, box:1, status:'Box 1 · 2 v 2',
+  say:"Box 1. Now 2 v 2 on the full box. Attackers: disguise the game, feint, commit, explode. Defenders: bend knees, show one side, be aggressive in the tackle.",
   desc:"Now 2 v 2 on the full box. Attackers: disguise the game, feint, commit, explode. Defenders: bend knees, show one side, be aggressive in the tackle." },
   { 0:MID0[0], 1:MID0[1], 2:MID0[2], 3:MID0[3], 16:COACH_M }),
 
@@ -1180,7 +1186,7 @@ step({ label:"Starting Shape", restart:true, air:true, netBall:true, holder:16, 
   { 0:MID0[0], 1:MID0[1], 2:MID0[2], 3:MID0[3], 16:COACH_R }),
 
 step({ label:"Coach Plays In", holder:4, box:2, inStride:true, onMove:LR(-HB-.85,1.05), go:{ 4:0, 7:0 }, status:'Blue on the ball',
-  desc:"The coach plays in to Blue 1, who checks away from Red 1 and comes short to get free. Red 1 follows, goal side." },
+  desc:"The coach plays in to Blue 1, who comes short to get free and takes it in stride. Red 1 follows, goal side." },
   { 4:LR(-6.0,3.4), 7:LR(-5.0,2.0), 16:LR(-HB-.55,1.15) }),
 
 step({ label:"Drive Outside", holder:4, box:2, dribble:true, go:{ 5:.3, 8:.3 }, pace:{ 7:.86 }, status:'Blue · 1 v 1',
@@ -1366,6 +1372,50 @@ let current=0, isAuto=false, timer=null;
 const now = ()=>performance.now()/1000;
 function retrigger(el, cls){ el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
 
+// ── Voiceover: the device reads each step aloud (Web Speech API). Auto waits for the sentence to finish ──
+const VO = { on:false, ok:typeof speechSynthesis!=='undefined' && typeof SpeechSynthesisUtterance!=='undefined', voice:null, done:true, doneAt:0, endAt:0 };
+function pickVoice(){
+  const vs = VO.ok ? speechSynthesis.getVoices() : [];
+  const score = v=>(/premium|enhanced|natural|neural|online/i.test(v.name) ? 4 : 0) +
+    (/samantha|ava|allison|aria|jenny|google us english|google uk english female|daniel|serena|karen/i.test(v.name) ? 2 : 0) + (/en[-_]US/i.test(v.lang) ? 1 : 0);
+  VO.voice = vs.filter(v=>/^en([-_]|$)/i.test(v.lang)).sort((a,b)=>score(b)-score(a))[0] || null;
+}
+if(VO.ok){ pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+const VO_RATE = .86, VO_GAP = .55;
+// what is said: ph.say, else the step's description; the first step of a round says which round it is
+function sayText(i){
+  const ph=PH[i], head = (i===0 || ph.restart) && !ph.say && ph.status ? ph.status.replace(/\s*·\s*/g, '. ')+'. ' : '';
+  return (head + (ph.say ?? ph.desc)).replace(/(\d)\s*v\s*(\d)/g, '$1 v $2').replace(/(\d)\s*[–-]\s*(\d)/g, '$1 $2')
+          .replace(/(\d)\s*×\s*(\d)/g, '$1 by $2').replace(/\byds\b/g, 'yards').replace(/\byd\b/g, 'yard').replace(/\s*—\s*/g, ', ').replace(/#(\d)/g, 'number $1');
+}
+function speak(i){
+  if(!VO.on || !VO.ok) return;
+  hush(); VO.on=true;
+  const text = sayText(i), parts = (text.match(/[^.!?:]+[.!?:]*/g)||[]).map(s=>s.trim()).filter(Boolean);
+  const run = {};  VO.run = run;
+  VO.done=false; VO.endAt = now() + text.split(/\s+/).length/(2.5*VO_RATE) + parts.length*VO_GAP + 2;
+  const say = k=>{
+    if(VO.run!==run) return;
+    if(k>=parts.length){ VO.done=true; VO.doneAt=now(); return; }
+    const u = new SpeechSynthesisUtterance(parts[k]);
+    if(VO.voice){ u.voice=VO.voice; u.lang=VO.voice.lang; } else u.lang='en-US';
+    u.rate=VO_RATE; u.pitch=.98;
+    u.onend = u.onerror = ()=>{ if(VO.run===run) VO.gapT=setTimeout(()=>say(k+1), VO_GAP*1000); };
+    VO.u=u; speechSynthesis.speak(u);
+  };
+  say(0);
+}
+function hush(){ if(VO.ok) speechSynthesis.cancel(); clearTimeout(VO.gapT); VO.run=null; VO.done=true; VO.u=null; }
+const talking = ()=>VO.on && ((!VO.done && now()<VO.endAt) || now()-VO.doneAt < .9);
+function toggleVoice(){
+  VO.on=!VO.on;
+  const b=document.getElementById('voiceBtn');
+  b.classList.toggle('on', VO.on); b.textContent = VO.on ? '🔊 Voiceover: On' : '🔈 Voiceover: Off';
+  if(VO.on) speak(current); else hush();
+}
+if(!VO.ok) document.getElementById('voiceRow').style.display='none';
+
+
 function applyPhase(idx, snap){
   const ph=PH[idx];
   current=idx;
@@ -1378,6 +1428,7 @@ function applyPhase(idx, snap){
   });
   document.getElementById('prevBtn').style.opacity = idx===0 ? '0.3':'1';
   document.getElementById('nextBtn').style.opacity = idx===PH.length-1 ? '0.3':'1';
+  speak(idx);
   return dur;
 }
 
@@ -1393,13 +1444,14 @@ function changePhase(dir){
 // Auto: game-share flow — each pass is played straight off the first touch (or first time),
 // while the others are still moving (set-up holds 2.5 s)
 function scheduleNext(wait){
-  timer=setTimeout(()=>{
+  timer=setTimeout(function go(){
+    if(talking()){ timer=setTimeout(go, 150); return; }   // voiceover: let the sentence finish
     if(current<PH.length-1){ scheduleNext(applyPhase(current+1)); }
     else stopAuto();
   }, (wait>0 ? wait : 2.5)*1000);
 }
 function toggleAuto(){
-  if(isAuto){ stopAuto(); return; }
+  if(isAuto){ stopAuto(); hush(); return; }
   isAuto=true;
   document.getElementById('playBtn').textContent='⏸ Pause';
   if(current===PH.length-1){ applyPhase(0, true); }
